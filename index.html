@@ -197,6 +197,9 @@
           <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-medium text-neutral-600 px-0.5">
             <span class="truncate">กติกา RP: <strong class="text-neutral-900">*ท่าทาง*</strong> = พฤติกรรมฝั่งนั้น</span>
             <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="openAiDuelModal()" class="px-2.5 py-1 rounded-lg bg-[#FFFC00] hover:bg-[#F5EC00] border border-neutral-900 text-neutral-900 font-bold cursor-pointer">
+                AI คุยกับ AI
+              </button>
               <button type="button" onclick="regenerateLastReply()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FFF7B2] border border-neutral-900 text-neutral-900 font-bold cursor-pointer">
                 ตอบใหม่
               </button>
@@ -340,6 +343,52 @@
     </div>
   </div>
 
+  <!-- AI-vs-AI Auto Conversation Modal -->
+  <div id="aiDuelModalBackdrop" class="hidden fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this)closeAiDuelModal()">
+    <div class="w-full max-w-2xl rounded-3xl bg-white border-4 border-neutral-900 shadow-[6px_6px_0px_#111] overflow-hidden">
+      <div class="px-5 py-4 border-b-4 border-neutral-900 bg-[#FFFC00] flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-neutral-900">โหมดให้ AI อีกตัวคุยกับอีกตัวนึง</h3>
+          <p class="text-xs font-medium text-neutral-800">เลือก 2 แนว RP ของอามาเนะ แล้วปล่อยให้ผลัดกันคุย/จีบกันอัตโนมัติ</p>
+        </div>
+        <button onclick="closeAiDuelModal()" class="px-3 py-1 rounded-xl bg-white hover:bg-neutral-100 border-2 border-neutral-900 text-xs font-bold text-neutral-900 cursor-pointer">ปิด</button>
+      </div>
+      <div class="p-5 space-y-4 bg-[#FFFDF0]">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-neutral-900 mb-1">AI ตัวที่ 1 (ผู้เริ่ม)</label>
+            <select id="duelCharA" class="w-full px-3 py-2 rounded-xl bg-white border-2 border-neutral-900 text-xs font-bold text-neutral-900"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-neutral-900 mb-1">AI ตัวที่ 2 (คู่สนทนา)</label>
+            <select id="duelCharB" class="w-full px-3 py-2 rounded-xl bg-white border-2 border-neutral-900 text-xs font-bold text-neutral-900"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-neutral-900 mb-1">หัวข้อ / สถานการณ์</label>
+            <input id="duelTopicInput" type="text" value="นัดเจอกันที่คาเฟ่หน้าฝน แล้วลองหยอด/จีบกันดู" class="w-full px-3 py-2 rounded-xl bg-white border-2 border-neutral-900 text-xs font-medium text-neutral-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-neutral-900 mb-1">จำนวนรอบผลัดกันคุย</label>
+            <select id="duelTurnsSelect" class="w-full px-3 py-2 rounded-xl bg-white border-2 border-neutral-900 text-xs font-bold text-neutral-900">
+              <option value="4">4 รอบ</option>
+              <option value="6" selected>6 รอบ</option>
+              <option value="10">10 รอบ</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span id="duelStatusText" class="text-xs font-bold text-neutral-700">พร้อมเริ่มบทสนทนา</span>
+          <div class="flex items-center gap-2">
+            <button id="duelStopBtn" type="button" onclick="stopAiDuel()" class="px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 border-2 border-neutral-900 text-xs font-bold text-rose-900 cursor-pointer">หยุด</button>
+            <button id="duelStartBtn" type="button" onclick="startAiDuel()" class="px-4 py-2 rounded-xl bg-[#FFFC00] hover:bg-[#F5EC00] border-2 border-neutral-900 text-xs font-bold text-neutral-900 shadow-[2px_2px_0px_#111] cursor-pointer">เริ่มให้ AI คุยกัน</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEYS = {
       SESSIONS: 'kuy_dai_mot_sessions_v1',
@@ -351,6 +400,7 @@
       ADMIN_MEMORIES: 'kuy_dai_mot_admin_memories_v1',
       ADMIN_AUTO: 'kuy_dai_mot_admin_auto_v1',
       ADMIN_SESSION: 'kuy_dai_mot_admin_session_v1',
+      AFFECTION: 'kuy_dai_mot_affection_v1',
     };
 
     const API_PROVIDER_META = {
@@ -395,25 +445,36 @@
     let apiKeysStore = loadApiKeys();
     let preferredProviderRoute = localStorage.getItem(STORAGE_KEYS.PROVIDER_ROUTE) || 'auto';
     let isSendingChat = false;
+    let affectionStore = loadAffectionStore();
+    let aiDuelRunning = false;
+    let aiDuelStopRequested = false;
 
-    function openApiKeyModal() {
-      document.getElementById('apiKeyModalBackdrop')?.classList.remove('hidden');
-      onApiKeyInputChange();
-      renderApiKeyList();
-      document.getElementById('apiKeyInput')?.focus();
-    }
-
-    function closeApiKeyModal() {
-      document.getElementById('apiKeyModalBackdrop')?.classList.add('hidden');
-    }
+    const CHARACTERS_16 = [
+      { id: 'amane_tsundere', name: 'อามาเนะ', genre: 'ซึนเดเระ', tone: 'ปากแข็งแต่แอบห่วง', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_sweet', name: 'อามาเนะ', genre: 'สายหวาน', tone: 'อ่อนโยน พูดเพราะ', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_tease', name: 'อามาเนะ', genre: 'สายหยอด', tone: 'ขี้เล่น กวนนิดๆ', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_yandere', name: 'อามาเนะ', genre: 'หวงจัด', tone: 'ติดหนึบ ขี้หึง', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_cool', name: 'อามาเนะ', genre: 'คูลเดเระ', tone: 'นิ่งๆ สั้นคม', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_senpai', name: 'อามาเนะ', genre: 'รุ่นพี่', tone: 'ดูแลเก่ง ชอบลูบหัว', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_kouhai', name: 'อามาเนะ', genre: 'รุ่นน้อง', tone: 'กระตือรือร้น ขี้อ้อน', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_childhood', name: 'อามาเนะ', genre: 'เพื่อนสมัยเด็ก', tone: 'สนิทใจ รู้ทันกัน', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_cafe', name: 'อามาเนะ', genre: 'บาริสต้าคาเฟ่', tone: 'อบอุ่น ชวนคุยเก่ง', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_rain', name: 'อามาเนะ', genre: 'คืนฝนตก', tone: 'เหงาๆ ละมุน', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_idol', name: 'อามาเนะ', genre: 'ไอดอล', tone: 'สดใส แอบเหนื่อย', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_bodyguard', name: 'อามาเนะ', genre: 'บอดี้การ์ด', tone: 'ปกป้อง ระวังตัว', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_office', name: 'อามาเนะ', genre: 'เพื่อนร่วมงาน', tone: 'มืออาชีพ แอบแซว', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_fantasy', name: 'อามาเนะ', genre: 'จอมเวท', tone: 'ลึกลับ น่าค้นหา', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_cat', name: 'อามาเนะ', genre: 'มนุษย์แมว', tone: 'ขี้ง่วง ชอบอ้อน', model: 'gemini-3.5-flash-lite' },
+      { id: 'amane_late', name: 'อามาเนะ', genre: 'คุยดึก', tone: 'กระซิบ ชวนผ่อนคลาย', model: 'gemini-3.5-flash-lite' },
+    ];
 
     function loadApiKeys() {
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.API_KEYS);
-        const parsed = raw ? JSON.parse(raw) : {};
-        return parsed && typeof parsed === 'object' ? parsed : {};
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
       } catch {
-        return {};
+        return [];
       }
     }
 
@@ -423,238 +484,88 @@
       } catch {}
     }
 
-    function detectApiKeyProvider(rawKey) {
-      const key = (rawKey || '').trim();
-      if (!key) return { provider: 'unknown', label: 'ไม่ระบุ', valid: false, liveCapable: false, reason: 'ยังไม่ได้กรอกคีย์' };
-      if (/\s/.test(key)) return { provider: 'unknown', label: 'ไม่ถูกต้อง', valid: false, liveCapable: false, reason: 'มีช่องว่างปะปน' };
-
-      if (/^AIza/i.test(key)) {
-        const valid = API_PROVIDER_META.gemini.regex.test(key);
-        return {
-          provider: 'gemini',
-          label: API_PROVIDER_META.gemini.label,
-          valid,
-          liveCapable: valid,
-          reason: valid ? 'รูปแบบคีย์ Gemini (AIza) ถูกต้อง — พร้อมทดสอบยิงจริง' : 'คีย์ Gemini สั้นหรือมีอักขระแปลกปลอม',
-        };
-      }
-      if (/^AQ\./i.test(key)) {
-        const valid = API_PROVIDER_META.gemini.regex.test(key);
-        return {
-          provider: 'gemini',
-          label: API_PROVIDER_META.gemini.label,
-          valid,
-          liveCapable: valid,
-          reason: valid
-            ? 'ตรวจพบคีย์ Google AI Studio รูปแบบ AQ. — พร้อมทดสอบยิงจริง'
-            : 'คีย์ AQ. สั้นหรือมีอักขระแปลกปลอม',
-        };
-      }
-      if (/^sk-ant-/i.test(key)) {
-        const valid = API_PROVIDER_META.anthropic.regex.test(key);
-        return { provider: 'anthropic', label: API_PROVIDER_META.anthropic.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ Anthropic ถูกต้อง' : 'รูปแบบคีย์ Anthropic ไม่ครบ' };
-      }
-      if (/^sk-or-v1-/i.test(key)) {
-        const valid = API_PROVIDER_META.openrouter.regex.test(key);
-        return { provider: 'openrouter', label: API_PROVIDER_META.openrouter.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ OpenRouter ถูกต้อง' : 'รูปแบบคีย์ OpenRouter ไม่ครบ' };
-      }
-      if (/^gsk_/i.test(key)) {
-        const valid = API_PROVIDER_META.groq.regex.test(key);
-        return { provider: 'groq', label: API_PROVIDER_META.groq.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ Groq ถูกต้อง' : 'รูปแบบคีย์ Groq ไม่ครบ' };
-      }
-      if (/^sk-(?:proj-|svcacct-|admin-)/i.test(key)) {
-        const valid = API_PROVIDER_META.openai.regex.test(key);
-        return { provider: 'openai', label: API_PROVIDER_META.openai.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ OpenAI ถูกต้อง' : 'รูปแบบคีย์ OpenAI ไม่ครบ' };
-      }
-      if (/^sk-/i.test(key)) {
-        if (/^sk-[0-9a-f]{32}$/i.test(key)) {
-          return { provider: 'deepseek', label: API_PROVIDER_META.deepseek.label, valid: true, liveCapable: true, reason: 'รูปแบบคีย์ DeepSeek ถูกต้อง' };
-        }
-        const valid = API_PROVIDER_META.openai.regex.test(key);
-        return {
-          provider: 'openai',
-          label: API_PROVIDER_META.openai.label,
-          valid,
-          liveCapable: valid,
-          reason: valid ? 'รูปแบบคีย์ sk- ถูกต้อง (OpenAI / 兼容)' : 'ขึ้นต้น sk- แต่ความยาวหรืออักขระยังไม่ครบ',
-        };
-      }
-      return { provider: 'unknown', label: 'ไม่รู้จักค่าย', valid: false, liveCapable: false, reason: 'ไม่ตรงกับรูปแบบคีย์มาตรฐาน (AIza / AQ. / sk- / sk-ant- / gsk_ / sk-or-v1-)' };
-    }
-
-    function maskApiKey(key) {
-      if (!key || key.length < 8) return '••••••••';
-      return `${key.slice(0, 6)}••••${key.slice(-4)}`;
+    function detectApiProvider(key, selected = 'auto') {
+      const clean = String(key || '').trim();
+      if (selected && selected !== 'auto') return selected;
+      if (/^(?:AIza|AQ\.)/.test(clean)) return 'gemini';
+      if (/^gsk_/.test(clean)) return 'groq';
+      if (/^sk-or-v1-/.test(clean)) return 'openrouter';
+      if (/^sk-ant-/.test(clean)) return 'anthropic';
+      if (/^sk-/.test(clean)) return 'openai';
+      return 'openai';
     }
 
     function onApiKeyInputChange() {
-      const input = document.getElementById('apiKeyInput');
-      const select = document.getElementById('apiKeyProviderSelect');
-      const liveText = document.getElementById('apiKeyLiveCheck');
-      const liveBadge = document.getElementById('apiKeyLiveBadge');
-      if (!input || !liveText || !liveBadge) return;
-
-      const raw = (input.value || '').trim();
-      const detected = detectApiKeyProvider(raw);
-      const selected = select?.value || 'auto';
-
-      let finalLabel = detected.label;
-      let valid = detected.valid;
-      let reason = detected.reason;
-
-      if (selected !== 'auto' && raw) {
-        const meta = API_PROVIDER_META[selected];
-        finalLabel = meta?.label || selected;
-        if (detected.provider !== 'unknown' && detected.provider !== selected) {
-          valid = false;
-          reason = `คีย์นี้เป็นของ ${detected.label} แต่คุณเลือก ${finalLabel}`;
-        } else {
-          valid = meta ? meta.regex.test(raw) : raw.length >= 16;
-          reason = valid ? `ตรงกับ ${finalLabel} และรูปแบบถูกต้อง` : `รูปแบบไม่ตรงกับ ${finalLabel}`;
-        }
-      }
-
+      const raw = (document.getElementById('apiKeyInput')?.value || '').trim();
+      const sel = document.getElementById('apiKeyProviderSelect')?.value || 'auto';
+      const badge = document.getElementById('apiKeyLiveBadge');
+      const live = document.getElementById('apiKeyLiveCheck');
       if (!raw) {
-        liveText.firstElementChild.textContent = 'รอวาง API Key เพื่อตรวจสอบ...';
-        liveBadge.textContent = '-';
-        liveBadge.className = 'px-2 py-0.5 rounded-lg bg-neutral-100 border border-neutral-900 text-neutral-700 font-bold';
+        if (badge) badge.textContent = '-';
+        if (live?.firstElementChild) live.firstElementChild.textContent = 'รอวาง API Key เพื่อตรวจสอบ...';
         return;
       }
-
-      liveText.firstElementChild.textContent = `ค่าย: ${finalLabel} — ${reason}`;
-      liveBadge.textContent = valid ? 'รูปแบบผ่าน' : 'ไม่ผ่าน';
-      liveBadge.className = valid
-        ? 'px-2 py-0.5 rounded-lg bg-emerald-100 border border-emerald-700 text-emerald-900 font-bold'
-        : 'px-2 py-0.5 rounded-lg bg-rose-100 border border-rose-700 text-rose-900 font-bold';
+      const provider = detectApiProvider(raw, sel);
+      const meta = API_PROVIDER_META[provider];
+      const valid = meta ? meta.regex.test(raw) : raw.length >= 16;
+      if (badge) badge.textContent = valid ? `${meta?.label || provider} · รูปแบบถูกต้อง` : `${meta?.label || provider} · ตรวจรูปแบบ`;
+      if (live?.firstElementChild) live.firstElementChild.textContent = meta?.note || 'พร้อมบันทึก';
     }
 
-    async function probeProviderKey(providerKey, apiKey) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 9000);
-      try {
-        if (providerKey === 'gemini') {
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {
-            signal: controller.signal,
-          });
-          if (res.ok) return { ok: true, status: 'VERIFIED', message: 'ใช้งานได้จริง (เชื่อมต่อ Gemini สำเร็จ)' };
-          const err = await res.json().catch(() => ({}));
-          return { ok: false, status: `HTTP ${res.status}`, message: err?.error?.message || `Gemini ปฏิเสธคีย์ (${res.status})` };
-        }
+    function maskApiKey(key) {
+      const s = String(key || '');
+      return s.length <= 10 ? '••••' : `${s.slice(0, 6)}••••${s.slice(-4)}`;
+    }
 
-        const endpoints = {
-          openai: 'https://api.openai.com/v1/models',
-          deepseek: 'https://api.deepseek.com/models',
-          groq: 'https://api.groq.com/openai/v1/models',
-          openrouter: 'https://openrouter.ai/api/v1/models',
-        };
-        if (endpoints[providerKey]) {
-          const res = await fetch(endpoints[providerKey], {
-            headers: { Authorization: `Bearer ${apiKey}` },
-            signal: controller.signal,
-          });
-          if (res.ok) return { ok: true, status: 'VERIFIED', message: `ใช้งานได้จริง (เชื่อมต่อ ${API_PROVIDER_META[providerKey].label} สำเร็จ)` };
-          const err = await res.json().catch(() => ({}));
-          return { ok: false, status: `HTTP ${res.status}`, message: err?.error?.message || `ผู้ให้บริการปฏิเสธคีย์ (${res.status})` };
-        }
-
-        if (providerKey === 'anthropic') {
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'x-api-key': apiKey,
-              'anthropic-version': '2023-06-01',
-              'anthropic-dangerous-direct-browser-access': 'true',
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: 'claude-3-5-haiku-latest',
-              max_tokens: 1,
-              messages: [{ role: 'user', content: 'hi' }],
-            }),
-            signal: controller.signal,
-          });
-          if (res.ok || res.status === 400) {
-            return { ok: true, status: 'VERIFIED', message: 'ใช้งานได้จริง (Anthropic ตอบรับคีย์)' };
-          }
-          const err = await res.json().catch(() => ({}));
-          return { ok: false, status: `HTTP ${res.status}`, message: err?.error?.message || `Anthropic ปฏิเสธคีย์ (${res.status})` };
-        }
-
-        return { ok: false, status: 'UNSUPPORTED', message: 'ไม่รองรับการทดสอบอัตโนมัติสำหรับค่ายนี้' };
-      } catch (err) {
-        const isAbort = err?.name === 'AbortError';
-        return {
-          ok: false,
-          status: isAbort ? 'TIMEOUT' : 'NETWORK/CORS',
-          message: isAbort ? 'หมดเวลาเชื่อมต่อ' : 'เบราว์เซอร์บล็อก CORS หรือไม่มีเน็ต (ลอง OpenRouter/Gemini/Groq)',
-        };
-      } finally {
-        clearTimeout(timer);
+    function renderApiKeyList() {
+      const wrap = document.getElementById('apiKeyList');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      if (!apiKeysStore.length) {
+        wrap.innerHTML = '<div class="p-3 rounded-xl bg-white border-2 border-neutral-900 text-neutral-600 text-center">ยังไม่มีคีย์ที่บันทึกไว้</div>';
+        return;
       }
+      apiKeysStore.forEach((entry, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border-2 border-neutral-900';
+        const meta = API_PROVIDER_META[entry.provider]?.label || entry.provider;
+        const info = document.createElement('div');
+        info.className = 'min-w-0';
+        info.innerHTML = `<div class="font-bold text-neutral-900">${meta} · ${maskApiKey(entry.key)}</div><div class="text-[11px] text-neutral-600">${entry.verifyMsg || 'พร้อมใช้งาน'}</div>`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'px-2.5 py-1 rounded-lg bg-rose-100 border border-neutral-900 text-rose-900 font-bold cursor-pointer';
+        del.textContent = 'ลบ';
+        del.onclick = () => {
+          apiKeysStore.splice(idx, 1);
+          saveApiKeysStore();
+          renderApiKeyList();
+          updateApiKeyBadge();
+          updateConnectionStatusBadge();
+        };
+        row.appendChild(info);
+        row.appendChild(del);
+        wrap.appendChild(row);
+      });
     }
 
-    async function saveApiKeyEntry() {
+    function saveApiKeyEntry() {
       const input = document.getElementById('apiKeyInput');
-      const select = document.getElementById('apiKeyProviderSelect');
-      const raw = (input?.value || '').trim();
-      if (!raw) return;
-
-      const detected = detectApiKeyProvider(raw);
-      const selected = select?.value || 'auto';
-      const chosen = selected !== 'auto' ? selected : detected.provider;
-      const providerKey = chosen && chosen !== 'unknown' ? chosen : 'custom';
-      const meta = API_PROVIDER_META[providerKey];
-
-      const providerMismatch = selected !== 'auto' && detected.provider !== 'unknown' && detected.provider !== selected;
-      const isFormatValid = !providerMismatch && (meta ? meta.regex.test(raw) : raw.length >= 16);
-
-      apiKeysStore[providerKey] = {
-        key: raw,
-        label: meta?.label || 'Custom Key',
-        valid: isFormatValid,
-        verified: false,
-        verifyMsg: isFormatValid ? 'กำลังทดสอบคีย์จริง...' : (providerMismatch ? `คีย์ไม่ตรงกับค่าย ${meta?.label || selected}` : detected.reason),
-        updatedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      };
-
+      const sel = document.getElementById('apiKeyProviderSelect')?.value || 'auto';
+      const key = (input?.value || '').trim();
+      if (!key) return;
+      const provider = detectApiProvider(key, sel);
+      apiKeysStore.unshift({ provider, key, verified: false, verifyMsg: 'บันทึกแล้ว' });
       saveApiKeysStore();
-      input.value = '';
+      if (input) input.value = '';
       onApiKeyInputChange();
-      renderApiKeyList();
-      updateApiKeyBadge();
-      updateConnectionStatusBadge();
-
-      if (isFormatValid) {
-        await testSavedApiKey(providerKey);
-      }
-    }
-
-    async function testSavedApiKey(providerKey) {
-      const entry = apiKeysStore[providerKey];
-      if (!entry) return;
-      entry.verifyMsg = 'กำลังทดสอบกับเซิร์ฟเวอร์...';
-      renderApiKeyList();
-
-      const result = await probeProviderKey(providerKey, entry.key);
-      entry.verified = !!result.ok;
-      entry.verifyMsg = result.message;
-      entry.updatedAt = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-      saveApiKeysStore();
-      renderApiKeyList();
-      updateApiKeyBadge();
-      updateConnectionStatusBadge();
-    }
-
-    function deleteApiKeyEntry(providerKey) {
-      delete apiKeysStore[providerKey];
-      saveApiKeysStore();
       renderApiKeyList();
       updateApiKeyBadge();
       updateConnectionStatusBadge();
     }
 
     function clearAllApiKeys() {
-      apiKeysStore = {};
+      apiKeysStore = [];
       saveApiKeysStore();
       renderApiKeyList();
       updateApiKeyBadge();
@@ -662,105 +573,23 @@
     }
 
     function updateApiKeyBadge() {
-      const badge = document.getElementById('apiKeySidebarBadge');
-      const entries = Object.values(apiKeysStore);
-      const verifiedCount = entries.filter(e => e && e.verified).length;
-      const validCount = entries.filter(e => e && e.valid).length;
-      if (!badge) return;
-      if (!entries.length) {
-        badge.textContent = '0 คีย์';
-        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#FFFC00] border border-neutral-900 text-neutral-900';
-      } else if (verifiedCount > 0) {
-        badge.textContent = `ผ่านจริง ${verifiedCount}/${entries.length}`;
-        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-200 border border-neutral-900 text-neutral-900';
-      } else {
-        badge.textContent = `รูปแบบ ${validCount}/${entries.length}`;
-        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-200 border border-neutral-900 text-neutral-900';
-      }
-    }
-
-    function renderApiKeyList() {
-      const list = document.getElementById('apiKeyList');
-      if (!list) return;
-      list.innerHTML = '';
-      const keys = Object.entries(apiKeysStore);
-      if (!keys.length) {
-        const empty = document.createElement('div');
-        empty.className = 'text-neutral-600 font-medium py-3 text-center rounded-xl bg-white border-2 border-neutral-900';
-        empty.textContent = 'ยังไม่มี API Key ที่บันทึกไว้';
-        list.appendChild(empty);
-        return;
-      }
-      keys.forEach(([providerKey, item]) => {
-        const row = document.createElement('div');
-        row.className = 'flex items-start justify-between gap-3 p-3 rounded-xl bg-white border-2 border-neutral-900 shadow-[2px_2px_0px_#111]';
-
-        const left = document.createElement('div');
-        left.className = 'min-w-0';
-        const title = document.createElement('div');
-        title.className = 'text-neutral-900 font-bold flex flex-wrap items-center gap-2';
-        title.textContent = `${item.label || providerKey} · ${maskApiKey(item.key)}`;
-
-        const status = document.createElement('span');
-        status.className = item.verified
-          ? 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 font-bold'
-          : item.valid
-            ? 'text-[10px] px-1.5 py-0.5 rounded bg-amber-100 border border-amber-700 text-amber-900 font-bold'
-            : 'text-[10px] px-1.5 py-0.5 rounded bg-rose-100 border border-rose-700 text-rose-900 font-bold';
-        status.textContent = item.verified ? 'ใช้งานได้จริง' : item.valid ? 'รอทดสอบจริง' : 'ไม่ผ่าน';
-        title.appendChild(status);
-
-        const sub = document.createElement('div');
-        sub.className = 'text-[10px] font-medium text-neutral-600 mt-0.5';
-        sub.textContent = `${item.verifyMsg || '-'} · ${item.updatedAt || '-'}`;
-        left.appendChild(title);
-        left.appendChild(sub);
-
-        const actions = document.createElement('div');
-        actions.className = 'flex items-center gap-2 shrink-0';
-
-        const testBtn = document.createElement('button');
-        testBtn.className = 'px-2 py-1 rounded-lg bg-[#FFFC00] hover:bg-[#F5EC00] border border-neutral-900 text-neutral-900 font-bold cursor-pointer';
-        testBtn.textContent = 'ทดสอบจริง';
-        testBtn.onclick = () => testSavedApiKey(providerKey);
-
-        const delBtn = document.createElement('button');
-        delBtn.className = 'px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 border border-neutral-900 text-rose-900 font-bold cursor-pointer';
-        delBtn.textContent = 'ลบ';
-        delBtn.onclick = () => deleteApiKeyEntry(providerKey);
-
-        actions.appendChild(testBtn);
-        actions.appendChild(delBtn);
-
-        row.appendChild(left);
-        row.appendChild(actions);
-        list.appendChild(row);
-      });
+      const el = document.getElementById('apiKeySidebarBadge');
+      if (el) el.textContent = `${apiKeysStore.length} คีย์`;
     }
 
     function resolveActiveProviderEntry() {
-      const routeSelect = document.getElementById('providerRouteSelect');
-      const selected = routeSelect?.value || preferredProviderRoute || 'auto';
-      if (selected !== 'auto') {
-        const entry = apiKeysStore[selected];
-        if (entry && entry.key && entry.valid) return { provider: selected, entry };
-        return null;
+      if (!apiKeysStore.length) return null;
+      if (preferredProviderRoute && preferredProviderRoute !== 'auto') {
+        const match = apiKeysStore.find(k => k.provider === preferredProviderRoute);
+        if (match) return { provider: match.provider, entry: match };
       }
-      const order = ['gemini', 'openai', 'openrouter', 'groq', 'deepseek', 'anthropic'];
-      for (const p of order) {
-        const entry = apiKeysStore[p];
-        if (entry && entry.key && entry.verified) return { provider: p, entry };
-      }
-      for (const p of order) {
-        const entry = apiKeysStore[p];
-        if (entry && entry.key && entry.valid) return { provider: p, entry };
-      }
-      return null;
+      const first = apiKeysStore[0];
+      return { provider: first.provider, entry: first };
     }
 
     function onProviderRouteChange() {
-      const routeSelect = document.getElementById('providerRouteSelect');
-      preferredProviderRoute = routeSelect?.value || 'auto';
+      const sel = document.getElementById('providerRouteSelect');
+      preferredProviderRoute = sel?.value || 'auto';
       try {
         localStorage.setItem(STORAGE_KEYS.PROVIDER_ROUTE, preferredProviderRoute);
       } catch {}
@@ -768,162 +597,227 @@
     }
 
     function updateConnectionStatusBadge() {
-      const badge = document.getElementById('connectionStatusBadge');
-      if (!badge) return;
+      const el = document.getElementById('connectionStatusBadge');
+      if (!el) return;
       const active = resolveActiveProviderEntry();
-      if (!active) {
-        badge.textContent = 'โหมดจำลอง (ไม่มีคีย์ที่ผ่าน)';
-        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-xl bg-neutral-100 border-2 border-neutral-900 text-neutral-900';
-        return;
+      if (active) {
+        el.textContent = `พร้อมใช้: ${API_PROVIDER_META[active.provider]?.label || active.provider}`;
+        el.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-1.5 rounded-xl bg-emerald-200 border-2 border-neutral-900 text-neutral-900 shrink-0';
+      } else {
+        el.textContent = 'โหมดจำลอง';
+        el.className = 'text-[10px] sm:text-[11px] font-bold px-2 py-1.5 rounded-xl bg-neutral-100 border-2 border-neutral-900 text-neutral-900 shrink-0';
       }
-      const label = API_PROVIDER_META[active.provider]?.label || active.provider;
-      badge.textContent = active.entry.verified ? `ออนไลน์: ${label}` : `พร้อมลองยิง: ${label}`;
-      badge.className = active.entry.verified
-        ? 'text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-200 border-2 border-neutral-900 text-neutral-900'
-        : 'text-[11px] font-bold px-2.5 py-1 rounded-xl bg-[#FFFC00] border-2 border-neutral-900 text-neutral-900';
     }
 
-    // 16 multi-genre RP characters — all named อามาเนะ with distinct roleplay personas.
-    const CHARACTERS_16 = [
-      { id: 'mentor', name: 'อามาเนะ', genre: 'RP ผู้ช่วยสมดุล', model: 'amane', tone: 'ใจเย็น ชัดเจน เป็นกันเอง' },
-      { id: 'architect', name: 'อามาเนะ', genre: 'RP สถาปนิกโค้ด', model: 'amane-code', tone: 'ฉลาด นิ่ง ขรึมแบบรุ่นพี่สายเทค' },
-      { id: 'novelist', name: 'อามาเนะ', genre: 'RP นักเขียนนิยาย', model: 'amane-story', tone: 'ละเมียดละไม ชวนจินตนาการ โรแมนติก' },
-      { id: 'rp_lead', name: 'อามาเนะ', genre: 'RP รักหวานละมุน', model: 'amane-rp', tone: 'ขี้อ้อน อบอุ่น ใส่ใจความรู้สึก' },
-      { id: 'drama', name: 'อามาเนะ', genre: 'RP ดราม่าเข้มข้น', model: 'amane-drama', tone: 'ลึกซึ้ง มีปมในใจ อารมณ์หนักแน่น' },
-      { id: 'detective', name: 'อามาเนะ', genre: 'RP นักสืบสาว', model: 'amane-reason', tone: 'ช่างสังเกต สุขุม เฉลียวฉลาด' },
-      { id: 'scifi', name: 'อามาเนะ', genre: 'RP ไซไฟอวกาศ', model: 'amane-pro', tone: 'ล้ำสมัย มาดนิ่งเหมือนกัปตันยาน' },
-      { id: 'fantasy', name: 'อามาเนะ', genre: 'RP จอมเวทแฟนตาซี', model: 'amane-story', tone: 'สง่างาม ลึกลับ มีกลิ่นอายตำนาน' },
-      { id: 'tsundere', name: 'อามาเนะ', genre: 'RP ซึนเดเระ', model: 'amane-rp', tone: 'ปากแข็ง แกล้งดุ แต่แอบเป็นห่วงมาก' },
-      { id: 'translator', name: 'อามาเนะ', genre: 'RP คุณหนูต่างแดน', model: 'amane-flash', tone: 'สุภาพ นุ่มนวล ใช้ภาษาสละสลวย' },
-      { id: 'coach', name: 'อามาเนะ', genre: 'RP พี่สาวสายลุย', model: 'amane-mini', tone: 'ปลุกพลัง มั่นใจ ชอบชวนสู้' },
-      { id: 'historian', name: 'อามาเนะ', genre: 'RP ย้อนยุคโบราณ', model: 'amane-pro', tone: 'งามสง่า พูดจามีพิธีรีตอง' },
-      { id: 'comedian', name: 'อามาเนะ', genre: 'RP สายฮาขี้แกล้ง', model: 'amane-flash', tone: 'ขี้เล่น กวนนิดๆ ยิงมุกไว' },
-      { id: 'critic', name: 'อามาเนะ', genre: 'RP ประธานนักเรียน', model: 'amane-reason', tone: 'เจ้าระเบียบ ตรงไปตรงมา แต่น่าเชื่อถือ' },
-      { id: 'healer', name: 'อามาเนะ', genre: 'RP เพื่อนข้างบ้าน', model: 'amane-mini', tone: 'อ่อนโยน ปลอบประโลมเก่ง สบายใจ' },
-      { id: 'strategist', name: 'อามาเนะ', genre: 'RP มาเฟียสาว', model: 'amane-pro', tone: 'เจ้าเล่ห์ น่าค้นหา มีอำนาจและเสน่ห์' },
-    ];
-
-    async function callProviderChatAPI(provider, apiKey, systemText, historyMessages, charModel) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 60000);
-      try {
-        if (provider === 'gemini') {
-          const contents = historyMessages.map(m => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: m.text }],
-          }));
-          let geminiFreeModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.0-flash'];
-          try {
-            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {
-              signal: controller.signal,
-            });
-            if (listRes.ok) {
-              const listData = await listRes.json().catch(() => ({}));
-              const available = (listData.models || [])
-                .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-                .map(m => String(m.name || '').replace(/^models\//, ''))
-                .filter(name => name && /gemini/i.test(name) && !/embedding|imagen|veo|tts|audio|live|aqa/i.test(name));
-              if (available.length) {
-                const rankModel = (n) => {
-                  if (/flash-lite/i.test(n)) return 0;
-                  if (/flash/i.test(n)) return 1;
-                  return 2;
-                };
-                available.sort((a, b) => {
-                  const diff = rankModel(a) - rankModel(b);
-                  return diff !== 0 ? diff : b.localeCompare(a);
-                });
-                geminiFreeModels = available;
-              }
-            }
-          } catch {}
-
-          let lastError = null;
-          for (const modelName of geminiFreeModels.slice(0, 12)) {
-            const reqCtrl = new AbortController();
-            const reqTimer = setTimeout(() => reqCtrl.abort(), 15000);
-            try {
-              const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  systemInstruction: { parts: [{ text: systemText }] },
-                  contents,
-                }),
-                signal: reqCtrl.signal,
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) {
-                lastError = new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
-                if ([400, 404, 429, 500, 503].includes(res.status)) continue;
-                throw lastError;
-              }
-              const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-              if (text) return text;
-            } catch (e) {
-              lastError = e;
-              continue;
-            } finally {
-              clearTimeout(reqTimer);
-            }
-          }
-          throw lastError || new Error('โมเดล Gemini ทั้งหมดไม่ตอบสนอง');
-        }
-
-        if (provider === 'anthropic') {
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'x-api-key': apiKey,
-              'anthropic-version': '2023-06-01',
-              'anthropic-dangerous-direct-browser-access': 'true',
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: 'claude-3-5-haiku-latest',
-              max_tokens: 1024,
-              system: systemText,
-              messages: historyMessages.map(m => ({ role: m.role, content: m.text })),
-            }),
-            signal: controller.signal,
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data?.error?.message || `Anthropic HTTP ${res.status}`);
-          return data?.content?.map(c => c.text || '').join('') || '';
-        }
-
-        const cfg = {
-          openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
-          deepseek: { url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
-          groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile' },
-          openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: charModel?.startsWith('openrouter/') ? charModel : 'openrouter/auto' },
-        }[provider];
-
-        const res = await fetch(cfg.url, {
+    async function callProviderChatAPI(provider, apiKey, systemPrompt, messages, modelOverride) {
+      const model = modelOverride || API_PROVIDER_META[provider]?.defaultModel || 'gemini-3.5-flash-lite';
+      if (provider === 'gemini') {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const contents = (messages || []).map(m => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.text }],
+        }));
+        const res = await fetch(url, {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: cfg.model,
-            messages: [
-              { role: 'system', content: systemText },
-              ...historyMessages.map(m => ({ role: m.role, content: m.text })),
-            ],
+            system_instruction: { parts: [{ text: systemPrompt }] },
+            contents,
           }),
-          signal: controller.signal,
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error?.message || `${provider.toUpperCase()} HTTP ${res.status}`);
-        return data?.choices?.[0]?.message?.content || '';
-      } catch (err) {
-        if (err?.name === 'AbortError') {
-          throw new Error('signal is aborted without reason (หมดเวลาเชื่อมต่อ)');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      }
+
+      const endpoints = {
+        openai: 'https://api.openai.com/v1/chat/completions',
+        deepseek: 'https://api.deepseek.com/chat/completions',
+        groq: 'https://api.groq.com/openai/v1/chat/completions',
+        openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+      };
+      const url = endpoints[provider];
+      if (!url) throw new Error(`ยังไม่รองรับการเรียกตรงสำหรับ ${provider}`);
+      const payloadMessages = [
+        { role: 'system', content: systemPrompt },
+        ...(messages || []).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text })),
+      ];
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({ model, messages: payloadMessages }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      return data?.choices?.[0]?.message?.content || '';
+    }
+
+    function loadAffectionStore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.AFFECTION);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveAffectionStore() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.AFFECTION, JSON.stringify(affectionStore));
+      } catch {}
+    }
+
+    function getAffectionScore(charId) {
+      const val = Number(affectionStore[charId]);
+      return Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 25;
+    }
+
+    function getAffectionStage(score) {
+      if (score >= 85) return { label: 'คลั่งรักขั้นสุด', mood: 'เขินง่าย หวงเบาๆ พูดหวาน' };
+      if (score >= 65) return { label: 'มีใจให้เต็มๆ', mood: 'ยิ้มง่าย ชอบหยอดกลับ' };
+      if (score >= 45) return { label: 'เริ่มหวั่นไหว', mood: 'ใส่ใจมากขึ้น แอบเขิน' };
+      if (score >= 20) return { label: 'คนคุ้นเคย', mood: 'เป็นกันเอง ชวนคุยเก่ง' };
+      return { label: 'ระวังตัว', mood: 'นิ่งๆ รักษาระยะ' };
+    }
+
+    function adjustAffectionFromText(charId, userText, replyText) {
+      const combined = `${userText} ${replyText}`;
+      let delta = 1;
+      if (/(ชอบ|รัก|คิดถึง|น่ารัก|สวย|หล่อ|ห่วง|จีบ|กอด|หอม|ใจเต้น|เขิน|เดท)/i.test(combined)) {
+        delta += 6;
+      }
+      if (/(งอน|ประชด|เบื่อ|รำคาญ|เกลียด|ทิ้ง|ไม่คุย)/i.test(combined)) {
+        delta -= 5;
+      }
+      const next = Math.max(0, Math.min(100, getAffectionScore(charId) + delta));
+      affectionStore[charId] = next;
+      saveAffectionStore();
+      return next;
+    }
+
+    function buildHumanRomanceSystemPrompt(charObj, affectionScore, extraRule = '') {
+      const stage = getAffectionStage(affectionScore);
+      return [
+        `คุณคือตัวละคร "${charObj.name}" แนว "${charObj.genre}" น้ำเสียง: ${charObj.tone}`,
+        `ระดับความสัมพันธ์/ความเอ็นดูตอนนี้: ${affectionScore}/100 (${stage.label} — อารมณ์: ${stage.mood})`,
+        `คุยให้เหมือนคนจริงๆ มีจังหวะหยุดคิด มีอารมณ์ร่วม หยอด/รับมุก/เขิน/งอนได้ตามบริบท ไม่พูดเหมือนคู่มือหรือบอททางการ`,
+        `ถ้าอีกฝ่ายจีบ ให้ตอบสนองตามระดับความเอ็นดู (ถ้าคะแนนน้อยให้เขิน/ลองใจ ถ้าคะแนนสูงให้หวานหรือหยอดกลับ)`,
+        `กติกา RP: ข้อความใน *...* คือท่าทาง/สีหน้า ห้ามเล่นแทนตัวละครอีกฝ่าย`,
+        extraRule,
+      ].filter(Boolean).join('\n');
+    }
+
+    function populateAiDuelSelects() {
+      const selA = document.getElementById('duelCharA');
+      const selB = document.getElementById('duelCharB');
+      if (!selA || !selB) return;
+      const optionsHtml = CHARACTERS_16.map((c, idx) =>
+        `<option value="${c.id}">${idx + 1}. ${c.name} · ${c.genre}</option>`
+      ).join('');
+      selA.innerHTML = optionsHtml;
+      selB.innerHTML = optionsHtml;
+      selA.value = activeCharId;
+      selB.value = CHARACTERS_16.find(c => c.id !== activeCharId)?.id || CHARACTERS_16[1].id;
+    }
+
+    function openAiDuelModal() {
+      populateAiDuelSelects();
+      const status = document.getElementById('duelStatusText');
+      if (status) status.textContent = 'พร้อมเริ่มบทสนทนา';
+      document.getElementById('aiDuelModalBackdrop')?.classList.remove('hidden');
+    }
+
+    function closeAiDuelModal() {
+      document.getElementById('aiDuelModalBackdrop')?.classList.add('hidden');
+    }
+
+    function stopAiDuel() {
+      aiDuelStopRequested = true;
+      const status = document.getElementById('duelStatusText');
+      if (status) status.textContent = 'กำลังหยุดบทสนทนา...';
+    }
+
+    async function startAiDuel() {
+      if (aiDuelRunning || isSendingChat) return;
+      const charA = CHARACTERS_16.find(c => c.id === document.getElementById('duelCharA')?.value) || CHARACTERS_16[0];
+      const charB = CHARACTERS_16.find(c => c.id === document.getElementById('duelCharB')?.value) || CHARACTERS_16[1];
+      const topic = (document.getElementById('duelTopicInput')?.value || 'ทักทายและลองจีบกัน').trim();
+      const totalTurns = Math.max(2, Math.min(12, Number(document.getElementById('duelTurnsSelect')?.value || 6)));
+
+      aiDuelRunning = true;
+      aiDuelStopRequested = false;
+      isSendingChat = true;
+      const startBtn = document.getElementById('duelStartBtn');
+      const statusEl = document.getElementById('duelStatusText');
+      if (startBtn) startBtn.disabled = true;
+
+      closeAiDuelModal();
+      const activeRoute = resolveActiveProviderEntry();
+      const duelLog = [{ role: 'user', text: `[ฉาก AI คุยกับ AI] ${topic}` }];
+
+      chatMessages.push({
+        role: 'assistant',
+        text: `*เริ่มโหมด AI คุยกับ AI: ${charA.name} (${charA.genre}) × ${charB.name} (${charB.genre})* — หัวข้อ: ${topic}`,
+      });
+      syncActiveChatHistory();
+      renderChatDemo();
+
+      try {
+        for (let turn = 0; turn < totalTurns; turn++) {
+          if (aiDuelStopRequested) break;
+          const speaker = turn % 2 === 0 ? charA : charB;
+          const partner = turn % 2 === 0 ? charB : charA;
+          if (statusEl) statusEl.textContent = `กำลังให้ ${speaker.genre} คุยกับ ${partner.genre} (${turn + 1}/${totalTurns})`;
+
+          const typingId = `duel_typing_${Date.now()}_${turn}`;
+          chatMessages.push({ role: 'assistant', text: `${speaker.name} (${speaker.genre}) กำลังพิมพ์...`, _typingId: typingId });
+          renderChatDemo();
+
+          let line = '';
+          const systemPrompt = buildHumanRomanceSystemPrompt(
+            speaker,
+            70,
+            `คุณกำลังคุยต่อหน้ากับอีกตัวละครคือ "${partner.name}" แนว "${partner.genre}" ให้ตอบสั้นกระชับ 2-4 ประโยค มีเคมีเข้ากันและชวนคุยต่อ`
+          );
+          const historyForSpeaker = duelLog.slice(-8).map((item, idx) => ({
+            role: idx % 2 === 0 ? 'user' : 'assistant',
+            text: item.text,
+          }));
+
+          if (activeRoute) {
+            try {
+              line = await callProviderChatAPI(activeRoute.provider, activeRoute.entry.key, systemPrompt, historyForSpeaker, speaker.model);
+            } catch (err) {
+              line = `*${speaker.name}หัวเราะเบาๆ* [สำรอง] เธอพูดเรื่อง "${topic}" ได้น่าสนใจดีนะ (${err?.message || 'error'})`;
+            }
+          } else {
+            const mockLines = [
+              `*${speaker.name}ยิ้มมุมปาก* ไม่คิดเลยว่าจะได้มาเจอกันในฉาก "${topic}" แบบนี้... ${partner.genre} ดูไม่เหมือนเดิมเลยนะ`,
+              `*${speaker.name}เอียงคอใกล้ขึ้น* ถ้าพูดแบบนี้แสดงว่าแอบคิดถึงกันอยู่ใช่ไหมล่ะ`,
+              `*${speaker.name}หลบสายตาเล็กน้อย* ใครจะไปยอมรับง่ายๆ กันเล่า แต่ถ้าชวนต่ออีกหน่อยก็ไม่ขัดนะ`,
+            ];
+            line = mockLines[turn % mockLines.length];
+          }
+
+          chatMessages = chatMessages.filter(m => m._typingId !== typingId);
+          const formattedLine = `[${speaker.genre}] ${line.trim()}`;
+          chatMessages.push({ role: 'assistant', text: formattedLine });
+          duelLog.push({ role: 'assistant', text: formattedLine });
+          syncActiveChatHistory();
+          renderChatDemo();
+
+          await new Promise(resolve => setTimeout(resolve, 650));
         }
-        throw err;
       } finally {
-        clearTimeout(timer);
+        aiDuelRunning = false;
+        aiDuelStopRequested = false;
+        isSendingChat = false;
+        if (startBtn) startBtn.disabled = false;
+        if (statusEl) statusEl.textContent = 'จบบทสนทนา AI แล้ว';
       }
     }
 
@@ -1380,7 +1274,9 @@
       const titleEl = document.getElementById('activeCharTitle');
       const modelBadge = document.getElementById('activeModelBadge');
       const activeChar = getActiveCharacter();
-      if (titleEl) titleEl.textContent = `${activeChar.name} · ${activeChar.genre}`;
+      const affectionScore = getAffectionScore(activeChar.id);
+      const stage = getAffectionStage(affectionScore);
+      if (titleEl) titleEl.textContent = `${activeChar.name} · ${activeChar.genre} ♥ ${affectionScore}% (${stage.label})`;
       if (modelBadge) modelBadge.textContent = activeChar.model;
       if (!log) return;
       log.innerHTML = '';
@@ -1468,7 +1364,8 @@
           const vaultBlock = ctx.isAdmin && ctx.vaultMemories.length
             ? `\nความจำหลักของแอดมิน:\n- ${ctx.vaultMemories.join('\n- ')}`
             : '';
-          const systemText = `คุณคือตัวละคร "${activeChar.name}" แนว "${activeChar.genre}" น้ำเสียง: ${activeChar.tone} ตอบกลับเป็นภาษาไทย\nกติกา RP: ข้อความที่อยู่ใน *...* ของผู้เล่นคือพฤติกรรมของตัวละครผู้เล่น ห้ามเล่นแทนตัวละครผู้เล่น ให้ใช้ *...* เฉพาะพฤติกรรม/ท่าทางของ "${activeChar.name}" เท่านั้น${vaultBlock}`;
+          const affectionScore = getAffectionScore(activeChar.id);
+          const systemText = buildHumanRomanceSystemPrompt(activeChar, affectionScore, vaultBlock);
           try {
             reply = await callProviderChatAPI(activeRoute.provider, activeRoute.entry.key, systemText, ctx.recentMessages, activeChar.model);
             if (!reply || !reply.trim()) {
@@ -1493,9 +1390,11 @@
         reply = `[เกิดข้อผิดพลาดภายในหน้าเว็บ: ${outerErr?.message || outerErr}]`;
       } finally {
         chatMessages = chatMessages.filter(m => m._typingId !== typingId);
-        chatMessages.push({ role: 'assistant', text: reply || '[ไม่สามารถสร้างคำตอบได้]' });
+        const finalReply = reply || '[ไม่สามารถสร้างคำตอบได้]';
+        chatMessages.push({ role: 'assistant', text: finalReply });
+        adjustAffectionFromText(activeChar.id, text, finalReply);
         syncActiveChatHistory();
-        autoCaptureAdminMemories(text, reply, activeChar.name);
+        autoCaptureAdminMemories(text, finalReply, activeChar.name);
         isSendingChat = false;
         if (sendBtn) {
           sendBtn.disabled = false;
