@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ghost-Style RP Chat Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Fallback layout & Neo-Brutalism styling in case CDN is slow or blocked */
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: #FFFDF0;
+      color: #171717;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .flex { display: flex; }
+    .flex-1 { flex: 1 1 0%; }
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .items-end { align-items: flex-end; }
+    .justify-between { justify-content: space-between; }
+    .min-h-0 { min-height: 0; }
+    .min-w-0 { min-width: 0; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-y-auto { overflow-y: auto; }
+    .overflow-x-auto { overflow-x: auto; }
+    .shrink-0 { flex-shrink: 0; }
+    .relative { position: relative; }
+    .fixed { position: fixed; }
+    .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
+    .hidden { display: none !important; }
+    .w-full { width: 100%; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    #sidebarDrawer {
+      width: 18rem;
+      background: #FFFC00;
+      border-right: 4px solid #171717;
+      display: flex;
+      flex-direction: column;
+      z-index: 40;
+    }
+    #characterList {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+    }
+    #characterList button {
+      width: 100%;
+      display: block;
+      text-align: left;
+    }
+    #quickRpStrip {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    #chatLog {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    @media (max-width: 767px) {
+      #sidebarDrawer {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(82vw, 20rem);
+        transform: translateX(-100%);
+        transition: transform 0.2s ease-out;
+      }
+      #sidebarDrawer:not(.-translate-x-full) {
+        transform: translateX(0);
+      }
+    }
+  </style>
+</head>
+<body class="bg-[#FFFDF0] text-neutral-900 min-h-dvh h-dvh overflow-hidden flex flex-col font-sans select-none sm:select-auto">
+  <!-- Mobile Drawer Backdrop -->
+  <div id="mobileDrawerBackdrop" onclick="closeMobileDrawer()" class="hidden fixed inset-0 z-40 bg-neutral-900/50 backdrop-blur-2xs md:hidden"></div>
+
+  <!-- Main Chat Workspace (shown first on entry) -->
+  <div class="flex flex-1 min-h-0 overflow-hidden relative">
+    <!-- Sidebar (Slide-over drawer on mobile, fixed column on md+) -->
+    <aside id="sidebarDrawer" class="fixed md:static inset-y-0 left-0 z-40 w-[82vw] max-w-80 md:w-72 shrink-0 bg-[#FFFC00] border-r-4 border-neutral-900 flex flex-col -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
+      <div class="p-3.5 sm:p-4 border-b-4 border-neutral-900 flex items-center justify-between gap-2 bg-[#FFFC00]">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- Cute minimalist mascot logo inspired by the icon -->
+          <div class="w-10 h-10 rounded-2xl bg-[#FFFC00] border-[3px] border-neutral-900 flex items-center justify-center shrink-0 shadow-[2px_2px_0px_#111]">
+            <svg viewBox="0 0 64 64" class="w-8 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="8" y="12" width="48" height="40" rx="20" fill="#FFFFFF" stroke="#111111" stroke-width="5"/>
+              <circle cx="23" cy="30" r="4" fill="#111111"/>
+              <circle cx="41" cy="30" r="4" fill="#111111"/>
+              <rect x="21" y="39" width="22" height="5" rx="2.5" fill="#111111"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-bold text-neutral-900 truncate">คุยได้หมด</h1>
+            <p id="sidebarModeLabel" class="text-[11px] font-medium text-neutral-800 truncate">โหมดปกติ (ลืมบริบทเก่า)</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="clearChatDemo(); closeMobileDrawer();" class="px-2.5 py-2 rounded-xl bg-white hover:bg-neutral-100 border-2 border-neutral-900 text-xs font-bold text-neutral-900 shadow-[2px_2px_0px_#111] active:translate-y-0.5 cursor-pointer">
+            แชทใหม่
+          </button>
+          <button onclick="closeMobileDrawer()" aria-label="ปิดเมนู" class="md:hidden px-2.5 py-2 rounded-xl bg-neutral-900 text-[#FFFC00] border-2 border-neutral-900 text-xs font-bold cursor-pointer">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 space-y-2.5 flex-1 overflow-y-auto overscroll-contain">
+        <div class="px-3 py-2 rounded-2xl bg-white border-2 border-neutral-900 text-xs font-medium text-neutral-800 shadow-[2px_2px_0px_#111]">
+          เซสชันปัจจุบัน: <span class="text-neutral-900 font-bold">ห้องสนทนาหลัก</span>
+        </div>
+
+        <!-- Character Search for fast mobile/desktop picking -->
+        <div class="relative">
+          <input
+            id="charSearchInput"
+            type="search"
+            oninput="renderCharacterList()"
+            placeholder="ค้นหาแนว RP อามาเนะ..."
+            class="w-full px-3 py-2 rounded-xl bg-white border-2 border-neutral-900 text-xs font-medium text-neutral-900 placeholder:text-neutral-500 focus:outline-none shadow-[2px_2px_0px_#111]"
+          />
+        </div>
+
+        <div class="pt-0.5">
+          <div class="flex items-center justify-between px-1 mb-1.5">
+            <span class="text-[11px] font-bold text-neutral-900">ตัวละคร 16 แนว</span>
+            <span id="activeCharBadge" class="text-[10px] font-bold text-neutral-900 bg-white/80 px-1.5 py-0.5 rounded-md border border-neutral-900/30 truncate max-w-[125px]"></span>
+          </div>
+          <div id="characterList" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <div class="p-3 border-t-4 border-neutral-900 space-y-2 bg-[#FFFC00] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button onclick="openApiKeyModal(); closeMobileDrawer();" class="w-full px-3 py-3 rounded-2xl bg-white hover:bg-neutral-50 border-2 border-neutral-900 shadow-[3px_3px_0px_#111] active:translate-y-0.5 flex items-center justify-between text-xs cursor-pointer">
+          <span class="text-neutral-900 font-bold">API Keys</span>
+          <span id="apiKeySidebarBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#FFFC00] border border-neutral-900 text-neutral-900">0 คีย์</span>
+        </button>
+        <button onclick="openAdminModal(); closeMobileDrawer();" class="w-full px-3 py-3 rounded-2xl bg-neutral-900 hover:bg-neutral-800 border-2 border-neutral-900 shadow-[3px_3px_0px_rgba(0,0,0,0.25)] active:translate-y-0.5 flex items-center justify-between text-xs cursor-pointer">
+          <span class="text-[#FFFC00] font-bold">Admin Vault</span>
+          <span id="adminSidebarBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/15 text-white">ล็อก</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="flex-1 flex flex-col min-w-0 bg-[#FFFDF0]">
+      <header class="px-3 sm:px-5 py-2.5 sm:py-3.5 border-b-4 border-neutral-900 bg-white flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <button onclick="openMobileDrawer()" aria-label="เปิดเมนูตัวละคร" class="md:hidden w-10 h-10 rounded-xl bg-[#FFFC00] border-2 border-neutral-900 shadow-[2px_2px_0px_#111] flex items-center justify-center text-sm font-bold text-neutral-900 shrink-0 cursor-pointer">
+            ☰
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <h2 id="activeCharTitle" class="text-sm font-bold text-neutral-900 truncate">อามาเนะ</h2>
+              <span id="activeModelBadge" class="hidden sm:inline-block text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#FFFC00] text-neutral-900 border-2 border-neutral-900">amane</span>
+            </div>
+            <p id="modeIndicator" class="text-[11px] font-medium text-neutral-600 truncate">โหมดปกติ (บอตจำได้แค่ 4 ข้อความล่าสุด — ข้อความเก่าจะลืม)</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-initial">
+            <button onclick="sendQuickStarter()" class="px-2.5 sm:px-3 py-2 rounded-xl bg-[#FFFC00] hover:bg-[#F5EC00] border-2 border-neutral-900 text-[11px] sm:text-xs font-bold text-neutral-900 shadow-[2px_2px_0px_#111] active:translate-y-0.5 cursor-pointer shrink-0">
+              เปิดฉาก RP
+            </button>
+            <select id="providerRouteSelect" onchange="onProviderRouteChange()" class="min-w-0 flex-1 sm:flex-initial px-2 py-2 rounded-xl bg-white border-2 border-neutral-900 text-[11px] sm:text-xs font-bold text-neutral-900 focus:outline-none">
+              <option value="auto">เส้นทาง: อัตโนมัติ</option>
+              <option value="gemini">Gemini API</option>
+              <option value="openai">OpenAI API</option>
+              <option value="anthropic">Anthropic API</option>
+              <option value="deepseek">DeepSeek API</option>
+              <option value="groq">Groq API</option>
+              <option value="openrouter">OpenRouter API</option>
+            </select>
+          </div>
+          <span id="connectionStatusBadge" class="text-[10px] sm:text-[11px] font-bold px-2 py-1.5 rounded-xl bg-neutral-100 border-2 border-neutral-900 text-neutral-900 shrink-0">โหมดจำลอง</span>
+        </div>
+      </header>
+
+      <!-- Quick RP Strip inspired by casual social-chat apps -->
+      <div id="quickRpStrip" class="px-3 sm:px-5 py-2 border-b-2 border-neutral-900 bg-[#FFF7B2] flex items-center gap-2 overflow-x-auto overscroll-x-contain"></div>
+
+      <div id="chatLog" class="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-3"></div>
+
+      <div class="p-3 sm:p-4 border-t-4 border-neutral-900 bg-white pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div class="max-w-4xl mx-auto space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-medium text-neutral-600 px-0.5">
+            <span class="truncate">กติกา RP: <strong class="text-neutral-900">*ท่าทาง*</strong> = พฤติกรรมฝั่งนั้น</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="regenerateLastReply()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FFF7B2] border border-neutral-900 text-neutral-900 font-bold cursor-pointer">
+                ตอบใหม่
+              </button>
+              <button type="button" onclick="insertActionAsterisks()" class="px-2.5 py-1 rounded-lg bg-[#FFF7B2] hover:bg-[#FFFC00] border border-neutral-900 text-neutral-900 font-bold cursor-pointer">
+                ใส่ ** ท่าทาง
+              </button>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <input
+              id="chatInput"
+              type="text"
+              onkeydown="if(event.key==='Enter')sendChatDemo()"
+              placeholder="พิมพ์ข้อความหรือ *พฤติกรรมคุณ*..."
+              class="flex-1 min-w-0 px-3.5 sm:px-4 py-3 rounded-2xl bg-[#FFFDF0] border-2 border-neutral-900 text-sm font-medium text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:bg-white shadow-[2px_2px_0px_#111]"
+            />
+            <button id="sendBtn" onclick="sendChatDemo()" class="px-4 sm:px-6 py-3 rounded-2xl bg-[#FFFC00] hover:bg-[#F5EC00] border-2 border-neutral-900 text-neutral-900 text-sm font-bold shadow-[3px_3px_0px_#111] active:translate-y-0.5 cursor-pointer shrink-0">
+              ส่ง
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- API Key Vault Modal -->
+  <div id="apiKeyModalBackdrop" class="hidden fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this)closeApiKeyModal()">
+    <div class="w-full max-w-2xl rounded-3xl bg-white border-4 border-neutral-900 shadow-[6px_6px_0px_#111] overflow-hidden">
+      <div class="px-5 py-4 border-b-4 border-neutral-900 bg-[#FFFC00] flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-neutral-900">จัดการ API Keys หลายค่าย</h3>
+          <p class="text-xs font-medium text-neutral-800">ตรวจจับอัตโนมัติว่าเป็นคีย์ของค่ายไหน และตรวจสอบรูปแบบความถูกต้อง (รองรับ AIza และ AQ.)</p>
+        </div>
+        <button onclick="closeApiKeyModal()" class="px-3 py-1 rounded-xl bg-white hover:bg-neutral-100 border-2 border-neutral-900 text-xs font-bold text-neutral-900 cursor-pointer">ปิด</button>
+      </div>
+
+      <div class="p-5 space-y-4 max-h-[78vh] overflow-y-auto bg-[#FFFDF0]">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <select id="apiKeyProviderSelect" onchange="onApiKeyInputChange()" class="px-3 py-2.5 rounded-xl bg-white border-2 border-neutral-900 text-xs font-bold text-neutral-900 focus:outline-none">
+            <option value="auto">ตรวจจับอัตโนมัติ</option>
+            <option value="gemini">Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="groq">Groq</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+          <input
+            id="apiKeyInput"
+            type="password"
+            autocomplete="off"
+            oninput="onApiKeyInputChange()"
+            onkeydown="if(event.key==='Enter')saveApiKeyEntry()"
+            placeholder="วาง API Key เพื่อตรวจจับและตรวจสอบ..."
+            class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border-2 border-neutral-900 text-sm font-medium text-neutral-900 focus:outline-none shadow-[2px_2px_0px_#111]"
+          />
+          <button onclick="saveApiKeyEntry()" class="px-4 py-2.5 rounded-xl bg-[#FFFC00] hover:bg-[#F5EC00] border-2 border-neutral-900 text-neutral-900 text-sm font-bold shadow-[2px_2px_0px_#111] active:translate-y-0.5 cursor-pointer shrink-0">
+            บันทึก
+          </button>
+        </div>
+
+        <div id="apiKeyLiveCheck" class="px-3.5 py-2.5 rounded-xl bg-white border-2 border-neutral-900 text-xs font-medium text-neutral-800 flex items-center justify-between gap-2">
+          <span>รอวาง API Key เพื่อตรวจสอบ...</span>
+          <span id="apiKeyLiveBadge" class="px-2 py-0.5 rounded-lg bg-neutral-100 border border-neutral-900 text-neutral-700 font-bold">-</span>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold text-neutral-800">
+            <span>คีย์ที่บันทึกไว้ (กด "ทดสอบจริง" เพื่อตรวจว่าใช้งานได้จริงไหม)</span>
+            <button onclick="clearAllApiKeys()" class="text-rose-600 hover:text-rose-700 cursor-pointer">ล้างทั้งหมด</button>
+          </div>
+          <div id="apiKeyList" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Vault Modal (hidden until opened from sidebar) -->
+  <div id="adminModalBackdrop" class="hidden fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this)closeAdminModal()">
+    <div class="w-full max-w-2xl rounded-3xl bg-white border-4 border-neutral-900 shadow-[6px_6px_0px_#111] overflow-hidden">
+      <div class="px-5 py-4 border-b-4 border-neutral-900 bg-[#FFFC00] flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-neutral-900">Admin Vault — ความจำไม่จำกัด</h3>
+          <p class="text-xs font-medium text-neutral-800">ยืนยันสิทธิ์ผู้ดูแลเพื่อเปิดระบบบันทึกความจำหลักอัตโนมัติ</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="lockAdminVault()" class="px-2.5 py-1 rounded-xl bg-white hover:bg-neutral-100 border-2 border-neutral-900 text-xs font-bold text-neutral-900 cursor-pointer">ล็อก</button>
+          <button onclick="closeAdminModal()" class="px-2.5 py-1 rounded-xl bg-neutral-900 hover:bg-neutral-800 border-2 border-neutral-900 text-xs font-bold text-[#FFFC00] cursor-pointer">ปิด</button>
+        </div>
+      </div>
+
+      <!-- Unlock View -->
+      <div id="adminLockView" class="p-6 space-y-4 bg-[#FFFDF0]">
+        <div>
+          <label class="block text-xs font-bold text-neutral-900 mb-1.5">รหัสผ่าน Admin</label>
+          <div class="flex gap-2">
+            <input
+              id="adminCodeInput"
+              type="password"
+              autocomplete="off"
+              onkeydown="if(event.key==='Enter')unlockAdminVault()"
+              placeholder="กรอกรหัสผ่าน"
+              class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border-2 border-neutral-900 text-sm font-medium text-neutral-900 focus:outline-none shadow-[2px_2px_0px_#111]"
+            />
+            <button onclick="unlockAdminVault()" class="px-4 py-2.5 rounded-xl bg-[#FFFC00] hover:bg-[#F5EC00] border-2 border-neutral-900 text-neutral-900 text-sm font-bold shadow-[2px_2px_0px_#111] active:translate-y-0.5 cursor-pointer">ปลดล็อก</button>
+          </div>
+        </div>
+        <p id="adminStatusMsg" class="text-xs font-medium text-neutral-700"></p>
+      </div>
+
+      <!-- Unlocked Vault View -->
+      <div id="adminVaultView" class="hidden p-5 space-y-4 max-h-[75vh] overflow-y-auto bg-[#FFFDF0]">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-700 font-bold">โหมดแอดมินอัตโนมัติ</span>
+            <span id="adminMemoryStats" class="text-neutral-700 font-bold">0 รายการ</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-neutral-50 border-2 border-neutral-900 text-neutral-900 font-bold flex items-center gap-1.5 cursor-pointer">
+              <input id="adminAutoCaptureToggle" type="checkbox" onchange="toggleAdminAutoCapture(this.checked)" class="accent-neutral-900" />
+              <span>จำอัตโนมัติ</span>
+            </label>
+            <button onclick="exportAdminMemories()" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-neutral-50 border-2 border-neutral-900 text-neutral-900 font-bold cursor-pointer">ส่งออก</button>
+            <button onclick="clearAdminMemories()" class="px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 border-2 border-neutral-900 text-rose-900 font-bold cursor-pointer">ล้าง</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <input
+            id="adminManualInput"
+            type="text"
+            onkeydown="if(event.key==='Enter')addAdminMemory()"
+            placeholder="เพิ่มความจำหลักด้วยตนเอง..."
+            class="flex-1 px-3 py-2 rounded-xl bg-white border-2 border-neutral-900 text-sm font-medium text-neutral-900 focus:outline-none shadow-[2px_2px_0px_#111]"
+          />
+          <button onclick="addAdminMemory()" class="px-4 py-2 rounded-xl bg-[#FFFC00] hover:bg-[#F5EC00] border-2 border-neutral-900 text-neutral-900 text-sm font-bold shadow-[2px_2px_0px_#111] active:translate-y-0.5 cursor-pointer">บันทึก</button>
+        </div>
+
+        <ul id="adminMemoryList" class="space-y-2 text-xs"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      SESSIONS: 'kuy_dai_mot_sessions_v1',
+      ACTIVE_ID: 'kuy_dai_mot_active_v1',
+      SETTINGS: 'kuy_dai_mot_settings_v1',
+      ACTIVE_CHAR: 'kuy_dai_mot_char_v1',
+      API_KEYS: 'kuy_dai_mot_api_keys_v1',
+      PROVIDER_ROUTE: 'kuy_dai_mot_provider_route_v1',
+      ADMIN_MEMORIES: 'kuy_dai_mot_admin_memories_v1',
+      ADMIN_AUTO: 'kuy_dai_mot_admin_auto_v1',
+      ADMIN_SESSION: 'kuy_dai_mot_admin_session_v1',
+    };
+
+    const API_PROVIDER_META = {
+      gemini: {
+        label: 'Google Gemini',
+        defaultModel: 'gemini-3.5-flash-lite',
+        regex: /^(?:AIza[0-9A-Za-z\-_]{16,}|AQ\.[0-9A-Za-z\-_\.]{16,})$/,
+        note: 'รองรับคีย์ Google AI Studio ทั้งแบบ AIza... และ AQ....',
+      },
+      openai: {
+        label: 'OpenAI',
+        defaultModel: 'gpt-4o-mini',
+        regex: /^sk-(?:proj-|svcacct-|admin-)?[0-9A-Za-z\-_]{16,}$/,
+        note: 'รองรับ sk-proj-... และ sk-...',
+      },
+      anthropic: {
+        label: 'Anthropic Claude',
+        defaultModel: 'claude-3-5-haiku-latest',
+        regex: /^sk-ant-(?:api\d+-|oat\d+-)?[0-9A-Za-z\-_]{16,}$/,
+        note: 'รองรับ sk-ant-... (บางเบราว์เซอร์อาจติด CORS หากไม่ผ่าน proxy)',
+      },
+      deepseek: {
+        label: 'DeepSeek',
+        defaultModel: 'deepseek-chat',
+        regex: /^sk-[0-9A-Za-z\-_]{20,}$/,
+        note: 'รองรับคีย์ DeepSeek sk-...',
+      },
+      groq: {
+        label: 'Groq',
+        defaultModel: 'llama-3.3-70b-versatile',
+        regex: /^gsk_[0-9A-Za-z\-_]{20,}$/,
+        note: 'รองรับคีย์ Groq gsk_...',
+      },
+      openrouter: {
+        label: 'OpenRouter',
+        defaultModel: 'openrouter/auto',
+        regex: /^sk-or-v1-[0-9A-Za-z\-_]{20,}$/,
+        note: 'รองรับคีย์ OpenRouter sk-or-v1-...',
+      },
+    };
+
+    let apiKeysStore = loadApiKeys();
+    let preferredProviderRoute = localStorage.getItem(STORAGE_KEYS.PROVIDER_ROUTE) || 'auto';
+    let isSendingChat = false;
+
+    function openApiKeyModal() {
+      document.getElementById('apiKeyModalBackdrop')?.classList.remove('hidden');
+      onApiKeyInputChange();
+      renderApiKeyList();
+      document.getElementById('apiKeyInput')?.focus();
+    }
+
+    function closeApiKeyModal() {
+      document.getElementById('apiKeyModalBackdrop')?.classList.add('hidden');
+    }
+
+    function loadApiKeys() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.API_KEYS);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveApiKeysStore() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_KEYS, JSON.stringify(apiKeysStore));
+      } catch {}
+    }
+
+    function detectApiKeyProvider(rawKey) {
+      const key = (rawKey || '').trim();
+      if (!key) return { provider: 'unknown', label: 'ไม่ระบุ', valid: false, liveCapable: false, reason: 'ยังไม่ได้กรอกคีย์' };
+      if (/\s/.test(key)) return { provider: 'unknown', label: 'ไม่ถูกต้อง', valid: false, liveCapable: false, reason: 'มีช่องว่างปะปน' };
+
+      if (/^AIza/i.test(key)) {
+        const valid = API_PROVIDER_META.gemini.regex.test(key);
+        return {
+          provider: 'gemini',
+          label: API_PROVIDER_META.gemini.label,
+          valid,
+          liveCapable: valid,
+          reason: valid ? 'รูปแบบคีย์ Gemini (AIza) ถูกต้อง — พร้อมทดสอบยิงจริง' : 'คีย์ Gemini สั้นหรือมีอักขระแปลกปลอม',
+        };
+      }
+      if (/^AQ\./i.test(key)) {
+        const valid = API_PROVIDER_META.gemini.regex.test(key);
+        return {
+          provider: 'gemini',
+          label: API_PROVIDER_META.gemini.label,
+          valid,
+          liveCapable: valid,
+          reason: valid
+            ? 'ตรวจพบคีย์ Google AI Studio รูปแบบ AQ. — พร้อมทดสอบยิงจริง'
+            : 'คีย์ AQ. สั้นหรือมีอักขระแปลกปลอม',
+        };
+      }
+      if (/^sk-ant-/i.test(key)) {
+        const valid = API_PROVIDER_META.anthropic.regex.test(key);
+        return { provider: 'anthropic', label: API_PROVIDER_META.anthropic.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ Anthropic ถูกต้อง' : 'รูปแบบคีย์ Anthropic ไม่ครบ' };
+      }
+      if (/^sk-or-v1-/i.test(key)) {
+        const valid = API_PROVIDER_META.openrouter.regex.test(key);
+        return { provider: 'openrouter', label: API_PROVIDER_META.openrouter.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ OpenRouter ถูกต้อง' : 'รูปแบบคีย์ OpenRouter ไม่ครบ' };
+      }
+      if (/^gsk_/i.test(key)) {
+        const valid = API_PROVIDER_META.groq.regex.test(key);
+        return { provider: 'groq', label: API_PROVIDER_META.groq.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ Groq ถูกต้อง' : 'รูปแบบคีย์ Groq ไม่ครบ' };
+      }
+      if (/^sk-(?:proj-|svcacct-|admin-)/i.test(key)) {
+        const valid = API_PROVIDER_META.openai.regex.test(key);
+        return { provider: 'openai', label: API_PROVIDER_META.openai.label, valid, liveCapable: valid, reason: valid ? 'รูปแบบคีย์ OpenAI ถูกต้อง' : 'รูปแบบคีย์ OpenAI ไม่ครบ' };
+      }
+      if (/^sk-/i.test(key)) {
+        if (/^sk-[0-9a-f]{32}$/i.test(key)) {
+          return { provider: 'deepseek', label: API_PROVIDER_META.deepseek.label, valid: true, liveCapable: true, reason: 'รูปแบบคีย์ DeepSeek ถูกต้อง' };
+        }
+        const valid = API_PROVIDER_META.openai.regex.test(key);
+        return {
+          provider: 'openai',
+          label: API_PROVIDER_META.openai.label,
+          valid,
+          liveCapable: valid,
+          reason: valid ? 'รูปแบบคีย์ sk- ถูกต้อง (OpenAI / 兼容)' : 'ขึ้นต้น sk- แต่ความยาวหรืออักขระยังไม่ครบ',
+        };
+      }
+      return { provider: 'unknown', label: 'ไม่รู้จักค่าย', valid: false, liveCapable: false, reason: 'ไม่ตรงกับรูปแบบคีย์มาตรฐาน (AIza / AQ. / sk- / sk-ant- / gsk_ / sk-or-v1-)' };
+    }
+
+    function maskApiKey(key) {
+      if (!key || key.length < 8) return '••••••••';
+      return `${key.slice(0, 6)}••••${key.slice(-4)}`;
+    }
+
+    function onApiKeyInputChange() {
+      const input = document.getElementById('apiKeyInput');
+      const select = document.getElementById('apiKeyProviderSelect');
+      const liveText = document.getElementById('apiKeyLiveCheck');
+      const liveBadge = document.getElementById('apiKeyLiveBadge');
+      if (!input || !liveText || !liveBadge) return;
+
+      const raw = (input.value || '').trim();
+      const detected = detectApiKeyProvider(raw);
+      const selected = select?.value || 'auto';
+
+      let finalLabel = detected.label;
+      let valid = detected.valid;
+      let reason = detected.reason;
+
+      if (selected !== 'auto' && raw) {
+        const meta = API_PROVIDER_META[selected];
+        finalLabel = meta?.label || selected;
+        if (detected.provider !== 'unknown' && detected.provider !== selected) {
+          valid = false;
+          reason = `คีย์นี้เป็นของ ${detected.label} แต่คุณเลือก ${finalLabel}`;
+        } else {
+          valid = meta ? meta.regex.test(raw) : raw.length >= 16;
+          reason = valid ? `ตรงกับ ${finalLabel} และรูปแบบถูกต้อง` : `รูปแบบไม่ตรงกับ ${finalLabel}`;
+        }
+      }
+
+      if (!raw) {
+        liveText.firstElementChild.textContent = 'รอวาง API Key เพื่อตรวจสอบ...';
+        liveBadge.textContent = '-';
+        liveBadge.className = 'px-2 py-0.5 rounded-lg bg-neutral-100 border border-neutral-900 text-neutral-700 font-bold';
+        return;
+      }
+
+      liveText.firstElementChild.textContent = `ค่าย: ${finalLabel} — ${reason}`;
+      liveBadge.textContent = valid ? 'รูปแบบผ่าน' : 'ไม่ผ่าน';
+      liveBadge.className = valid
+        ? 'px-2 py-0.5 rounded-lg bg-emerald-100 border border-emerald-700 text-emerald-900 font-bold'
+        : 'px-2 py-0.5 rounded-lg bg-rose-100 border border-rose-700 text-rose-900 font-bold';
+    }
+
+    async function probeProviderKey(providerKey, apiKey) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        if (providerKey === 'gemini') {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {
+            signal: controller.signal,
+          });
+          if (res.ok) return { ok: true, status: 'VERIFIED', message: 'ใช้งานได้จริง (เชื่อมต่อ Gemini สำเร็จ)' };
+          const err = await res.json().catch(() => ({}));
+          return { ok: false, status: `HTTP ${res.status}`, message: err?.error?.message || `Gemini ปฏิเสธคีย์ (${res.status})` };
+        }
+
+        const endpoints = {
+          openai: 'https://api.openai.com/v1/models',
+          deepseek: 'https://api.deepseek.com/models',
+          groq: 'https://api.groq.com/openai/v1/models',
+          openrouter: 'https://openrouter.ai/api/v1/models',
+        };
+        if (endpoints[providerKey]) {
+          const res = await fetch(endpoints[providerKey], {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            signal: controller.signal,
+          });
+          if (res.ok) return { ok: true, status: 'VERIFIED', message: `ใช้งานได้จริง (เชื่อมต่อ ${API_PROVIDER_META[providerKey].label} สำเร็จ)` };
+          const err = await res.json().catch(() => ({}));
+          return { ok: false, status: `HTTP ${res.status}`, message: err?.error?.message || `ผู้ให้บริการปฏิเสธคีย์ (${res.status})` };
+        }
+
+        if (providerKey === 'anthropic') {
+          const res = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': apiKey,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true',
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: 'claude-3-5-haiku-latest',
+              max_tokens: 1,
+              messages: [{ role: 'user', content: 'hi' }],
+            }),
+            signal: controller.signal,
+          });
+          if (res.ok || res.status === 400) {
+            return { ok: true, status: 'VERIFIED', message: 'ใช้งานได้จริง (Anthropic ตอบรับคีย์)' };
+          }
+          const err = await res.json().catch(() => ({}));
+          return { ok: false, status: `HTTP ${res.status}`, message: err?.error?.message || `Anthropic ปฏิเสธคีย์ (${res.status})` };
+        }
+
+        return { ok: false, status: 'UNSUPPORTED', message: 'ไม่รองรับการทดสอบอัตโนมัติสำหรับค่ายนี้' };
+      } catch (err) {
+        const isAbort = err?.name === 'AbortError';
+        return {
+          ok: false,
+          status: isAbort ? 'TIMEOUT' : 'NETWORK/CORS',
+          message: isAbort ? 'หมดเวลาเชื่อมต่อ' : 'เบราว์เซอร์บล็อก CORS หรือไม่มีเน็ต (ลอง OpenRouter/Gemini/Groq)',
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function saveApiKeyEntry() {
+      const input = document.getElementById('apiKeyInput');
+      const select = document.getElementById('apiKeyProviderSelect');
+      const raw = (input?.value || '').trim();
+      if (!raw) return;
+
+      const detected = detectApiKeyProvider(raw);
+      const selected = select?.value || 'auto';
+      const chosen = selected !== 'auto' ? selected : detected.provider;
+      const providerKey = chosen && chosen !== 'unknown' ? chosen : 'custom';
+      const meta = API_PROVIDER_META[providerKey];
+
+      const providerMismatch = selected !== 'auto' && detected.provider !== 'unknown' && detected.provider !== selected;
+      const isFormatValid = !providerMismatch && (meta ? meta.regex.test(raw) : raw.length >= 16);
+
+      apiKeysStore[providerKey] = {
+        key: raw,
+        label: meta?.label || 'Custom Key',
+        valid: isFormatValid,
+        verified: false,
+        verifyMsg: isFormatValid ? 'กำลังทดสอบคีย์จริง...' : (providerMismatch ? `คีย์ไม่ตรงกับค่าย ${meta?.label || selected}` : detected.reason),
+        updatedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      };
+
+      saveApiKeysStore();
+      input.value = '';
+      onApiKeyInputChange();
+      renderApiKeyList();
+      updateApiKeyBadge();
+      updateConnectionStatusBadge();
+
+      if (isFormatValid) {
+        await testSavedApiKey(providerKey);
+      }
+    }
+
+    async function testSavedApiKey(providerKey) {
+      const entry = apiKeysStore[providerKey];
+      if (!entry) return;
+      entry.verifyMsg = 'กำลังทดสอบกับเซิร์ฟเวอร์...';
+      renderApiKeyList();
+
+      const result = await probeProviderKey(providerKey, entry.key);
+      entry.verified = !!result.ok;
+      entry.verifyMsg = result.message;
+      entry.updatedAt = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+      saveApiKeysStore();
+      renderApiKeyList();
+      updateApiKeyBadge();
+      updateConnectionStatusBadge();
+    }
+
+    function deleteApiKeyEntry(providerKey) {
+      delete apiKeysStore[providerKey];
+      saveApiKeysStore();
+      renderApiKeyList();
+      updateApiKeyBadge();
+      updateConnectionStatusBadge();
+    }
+
+    function clearAllApiKeys() {
+      apiKeysStore = {};
+      saveApiKeysStore();
+      renderApiKeyList();
+      updateApiKeyBadge();
+      updateConnectionStatusBadge();
+    }
+
+    function updateApiKeyBadge() {
+      const badge = document.getElementById('apiKeySidebarBadge');
+      const entries = Object.values(apiKeysStore);
+      const verifiedCount = entries.filter(e => e && e.verified).length;
+      const validCount = entries.filter(e => e && e.valid).length;
+      if (!badge) return;
+      if (!entries.length) {
+        badge.textContent = '0 คีย์';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#FFFC00] border border-neutral-900 text-neutral-900';
+      } else if (verifiedCount > 0) {
+        badge.textContent = `ผ่านจริง ${verifiedCount}/${entries.length}`;
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-200 border border-neutral-900 text-neutral-900';
+      } else {
+        badge.textContent = `รูปแบบ ${validCount}/${entries.length}`;
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-200 border border-neutral-900 text-neutral-900';
+      }
+    }
+
+    function renderApiKeyList() {
+      const list = document.getElementById('apiKeyList');
+      if (!list) return;
+      list.innerHTML = '';
+      const keys = Object.entries(apiKeysStore);
+      if (!keys.length) {
+        const empty = document.createElement('div');
+        empty.className = 'text-neutral-600 font-medium py-3 text-center rounded-xl bg-white border-2 border-neutral-900';
+        empty.textContent = 'ยังไม่มี API Key ที่บันทึกไว้';
+        list.appendChild(empty);
+        return;
+      }
+      keys.forEach(([providerKey, item]) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-start justify-between gap-3 p-3 rounded-xl bg-white border-2 border-neutral-900 shadow-[2px_2px_0px_#111]';
+
+        const left = document.createElement('div');
+        left.className = 'min-w-0';
+        const title = document.createElement('div');
+        title.className = 'text-neutral-900 font-bold flex flex-wrap items-center gap-2';
+        title.textContent = `${item.label || providerKey} · ${maskApiKey(item.key)}`;
+
+        const status = document.createElement('span');
+        status.className = item.verified
+          ? 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 font-bold'
+          : item.valid
+            ? 'text-[10px] px-1.5 py-0.5 rounded bg-amber-100 border border-amber-700 text-amber-900 font-bold'
+            : 'text-[10px] px-1.5 py-0.5 rounded bg-rose-100 border border-rose-700 text-rose-900 font-bold';
+        status.textContent = item.verified ? 'ใช้งานได้จริง' : item.valid ? 'รอทดสอบจริง' : 'ไม่ผ่าน';
+        title.appendChild(status);
+
+        const sub = document.createElement('div');
+        sub.className = 'text-[10px] font-medium text-neutral-600 mt-0.5';
+        sub.textContent = `${item.verifyMsg || '-'} · ${item.updatedAt || '-'}`;
+        left.appendChild(title);
+        left.appendChild(sub);
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-2 shrink-0';
+
+        const testBtn = document.createElement('button');
+        testBtn.className = 'px-2 py-1 rounded-lg bg-[#FFFC00] hover:bg-[#F5EC00] border border-neutral-900 text-neutral-900 font-bold cursor-pointer';
+        testBtn.textContent = 'ทดสอบจริง';
+        testBtn.onclick = () => testSavedApiKey(providerKey);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 border border-neutral-900 text-rose-900 font-bold cursor-pointer';
+        delBtn.textContent = 'ลบ';
+        delBtn.onclick = () => deleteApiKeyEntry(providerKey);
+
+        actions.appendChild(testBtn);
+        actions.appendChild(delBtn);
+
+        row.appendChild(left);
+        row.appendChild(actions);
+        list.appendChild(row);
+      });
+    }
+
+    function resolveActiveProviderEntry() {
+      const routeSelect = document.getElementById('providerRouteSelect');
+      const selected = routeSelect?.value || preferredProviderRoute || 'auto';
+      if (selected !== 'auto') {
+        const entry = apiKeysStore[selected];
+        if (entry && entry.key && entry.valid) return { provider: selected, entry };
+        return null;
+      }
+      const order = ['gemini', 'openai', 'openrouter', 'groq', 'deepseek', 'anthropic'];
+      for (const p of order) {
+        const entry = apiKeysStore[p];
+        if (entry && entry.key && entry.verified) return { provider: p, entry };
+      }
+      for (const p of order) {
+        const entry = apiKeysStore[p];
+        if (entry && entry.key && entry.valid) return { provider: p, entry };
+      }
+      return null;
+    }
+
+    function onProviderRouteChange() {
+      const routeSelect = document.getElementById('providerRouteSelect');
+      preferredProviderRoute = routeSelect?.value || 'auto';
+      try {
+        localStorage.setItem(STORAGE_KEYS.PROVIDER_ROUTE, preferredProviderRoute);
+      } catch {}
+      updateConnectionStatusBadge();
+    }
+
+    function updateConnectionStatusBadge() {
+      const badge = document.getElementById('connectionStatusBadge');
+      if (!badge) return;
+      const active = resolveActiveProviderEntry();
+      if (!active) {
+        badge.textContent = 'โหมดจำลอง (ไม่มีคีย์ที่ผ่าน)';
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-xl bg-neutral-100 border-2 border-neutral-900 text-neutral-900';
+        return;
+      }
+      const label = API_PROVIDER_META[active.provider]?.label || active.provider;
+      badge.textContent = active.entry.verified ? `ออนไลน์: ${label}` : `พร้อมลองยิง: ${label}`;
+      badge.className = active.entry.verified
+        ? 'text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-200 border-2 border-neutral-900 text-neutral-900'
+        : 'text-[11px] font-bold px-2.5 py-1 rounded-xl bg-[#FFFC00] border-2 border-neutral-900 text-neutral-900';
+    }
+
+    // 16 multi-genre RP characters — all named อามาเนะ with distinct roleplay personas.
+    const CHARACTERS_16 = [
+      { id: 'mentor', name: 'อามาเนะ', genre: 'RP ผู้ช่วยสมดุล', model: 'amane', tone: 'ใจเย็น ชัดเจน เป็นกันเอง' },
+      { id: 'architect', name: 'อามาเนะ', genre: 'RP สถาปนิกโค้ด', model: 'amane-code', tone: 'ฉลาด นิ่ง ขรึมแบบรุ่นพี่สายเทค' },
+      { id: 'novelist', name: 'อามาเนะ', genre: 'RP นักเขียนนิยาย', model: 'amane-story', tone: 'ละเมียดละไม ชวนจินตนาการ โรแมนติก' },
+      { id: 'rp_lead', name: 'อามาเนะ', genre: 'RP รักหวานละมุน', model: 'amane-rp', tone: 'ขี้อ้อน อบอุ่น ใส่ใจความรู้สึก' },
+      { id: 'drama', name: 'อามาเนะ', genre: 'RP ดราม่าเข้มข้น', model: 'amane-drama', tone: 'ลึกซึ้ง มีปมในใจ อารมณ์หนักแน่น' },
+      { id: 'detective', name: 'อามาเนะ', genre: 'RP นักสืบสาว', model: 'amane-reason', tone: 'ช่างสังเกต สุขุม เฉลียวฉลาด' },
+      { id: 'scifi', name: 'อามาเนะ', genre: 'RP ไซไฟอวกาศ', model: 'amane-pro', tone: 'ล้ำสมัย มาดนิ่งเหมือนกัปตันยาน' },
+      { id: 'fantasy', name: 'อามาเนะ', genre: 'RP จอมเวทแฟนตาซี', model: 'amane-story', tone: 'สง่างาม ลึกลับ มีกลิ่นอายตำนาน' },
+      { id: 'tsundere', name: 'อามาเนะ', genre: 'RP ซึนเดเระ', model: 'amane-rp', tone: 'ปากแข็ง แกล้งดุ แต่แอบเป็นห่วงมาก' },
+      { id: 'translator', name: 'อามาเนะ', genre: 'RP คุณหนูต่างแดน', model: 'amane-flash', tone: 'สุภาพ นุ่มนวล ใช้ภาษาสละสลวย' },
+      { id: 'coach', name: 'อามาเนะ', genre: 'RP พี่สาวสายลุย', model: 'amane-mini', tone: 'ปลุกพลัง มั่นใจ ชอบชวนสู้' },
+      { id: 'historian', name: 'อามาเนะ', genre: 'RP ย้อนยุคโบราณ', model: 'amane-pro', tone: 'งามสง่า พูดจามีพิธีรีตอง' },
+      { id: 'comedian', name: 'อามาเนะ', genre: 'RP สายฮาขี้แกล้ง', model: 'amane-flash', tone: 'ขี้เล่น กวนนิดๆ ยิงมุกไว' },
+      { id: 'critic', name: 'อามาเนะ', genre: 'RP ประธานนักเรียน', model: 'amane-reason', tone: 'เจ้าระเบียบ ตรงไปตรงมา แต่น่าเชื่อถือ' },
+      { id: 'healer', name: 'อามาเนะ', genre: 'RP เพื่อนข้างบ้าน', model: 'amane-mini', tone: 'อ่อนโยน ปลอบประโลมเก่ง สบายใจ' },
+      { id: 'strategist', name: 'อามาเนะ', genre: 'RP มาเฟียสาว', model: 'amane-pro', tone: 'เจ้าเล่ห์ น่าค้นหา มีอำนาจและเสน่ห์' },
+    ];
+
+    async function callProviderChatAPI(provider, apiKey, systemText, historyMessages, charModel) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60000);
+      try {
+        if (provider === 'gemini') {
+          const contents = historyMessages.map(m => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.text }],
+          }));
+          let geminiFreeModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.0-flash'];
+          try {
+            const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {
+              signal: controller.signal,
+            });
+            if (listRes.ok) {
+              const listData = await listRes.json().catch(() => ({}));
+              const available = (listData.models || [])
+                .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+                .map(m => String(m.name || '').replace(/^models\//, ''))
+                .filter(name => name && /gemini/i.test(name) && !/embedding|imagen|veo|tts|audio|live|aqa/i.test(name));
+              if (available.length) {
+                const rankModel = (n) => {
+                  if (/flash-lite/i.test(n)) return 0;
+                  if (/flash/i.test(n)) return 1;
+                  return 2;
+                };
+                available.sort((a, b) => {
+                  const diff = rankModel(a) - rankModel(b);
+                  return diff !== 0 ? diff : b.localeCompare(a);
+                });
+                geminiFreeModels = available;
+              }
+            }
+          } catch {}
+
+          let lastError = null;
+          for (const modelName of geminiFreeModels.slice(0, 12)) {
+            const reqCtrl = new AbortController();
+            const reqTimer = setTimeout(() => reqCtrl.abort(), 15000);
+            try {
+              const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  systemInstruction: { parts: [{ text: systemText }] },
+                  contents,
+                }),
+                signal: reqCtrl.signal,
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) {
+                lastError = new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+                if ([400, 404, 429, 500, 503].includes(res.status)) continue;
+                throw lastError;
+              }
+              const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+              if (text) return text;
+            } catch (e) {
+              lastError = e;
+              continue;
+            } finally {
+              clearTimeout(reqTimer);
+            }
+          }
+          throw lastError || new Error('โมเดล Gemini ทั้งหมดไม่ตอบสนอง');
+        }
+
+        if (provider === 'anthropic') {
+          const res = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': apiKey,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true',
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: 'claude-3-5-haiku-latest',
+              max_tokens: 1024,
+              system: systemText,
+              messages: historyMessages.map(m => ({ role: m.role, content: m.text })),
+            }),
+            signal: controller.signal,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.error?.message || `Anthropic HTTP ${res.status}`);
+          return data?.content?.map(c => c.text || '').join('') || '';
+        }
+
+        const cfg = {
+          openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
+          deepseek: { url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
+          groq: { url: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile' },
+          openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: charModel?.startsWith('openrouter/') ? charModel : 'openrouter/auto' },
+        }[provider];
+
+        const res = await fetch(cfg.url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: cfg.model,
+            messages: [
+              { role: 'system', content: systemText },
+              ...historyMessages.map(m => ({ role: m.role, content: m.text })),
+            ],
+          }),
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error?.message || `${provider.toUpperCase()} HTTP ${res.status}`);
+        return data?.choices?.[0]?.message?.content || '';
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          throw new Error('signal is aborted without reason (หมดเวลาเชื่อมต่อ)');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const NORMAL_MEMORY_WINDOW = 4;
+    const ADMIN_DIGEST_HEX = '61f77e2042009e141614c959b3296bc705da43428f986aa34df8484c599850b2';
+    const ADMIN_AUTO_ARMED_KEY = 'kuy_dai_mot_admin_auto_armed_v1';
+
+    let activeCharId = localStorage.getItem(STORAGE_KEYS.ACTIVE_CHAR) || CHARACTERS_16[0].id;
+    let chatHistories = loadChatHistories();
+    let chatMessages = getCharacterMessages(activeCharId);
+    let isAdminUnlocked = sessionStorage.getItem(STORAGE_KEYS.ADMIN_SESSION) === '1';
+    let adminAutoCapture = localStorage.getItem(STORAGE_KEYS.ADMIN_AUTO) !== '0';
+    let adminAutoArmed = localStorage.getItem(ADMIN_AUTO_ARMED_KEY) === '1' || isAdminUnlocked;
+    let adminMemories = loadAdminMemories();
+
+    function loadChatHistories() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SESSIONS);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveChatHistories() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(chatHistories));
+      } catch {}
+    }
+
+    function getCharacterMessages(charId) {
+      const list = chatHistories[charId];
+      if (!Array.isArray(list)) return [];
+      return list.filter((m) => m && !m._typingId);
+    }
+
+    function syncActiveChatHistory() {
+      chatHistories[activeCharId] = chatMessages.filter((m) => m && !m._typingId);
+      saveChatHistories();
+    }
+
+    function getActiveCharacter() {
+      return CHARACTERS_16.find((c) => c.id === activeCharId) || CHARACTERS_16[0];
+    }
+
+    function selectCharacter(charId) {
+      syncActiveChatHistory();
+      const exists = CHARACTERS_16.some((c) => c.id === charId);
+      activeCharId = exists ? charId : CHARACTERS_16[0].id;
+      chatMessages = getCharacterMessages(activeCharId);
+      try {
+        localStorage.setItem(STORAGE_KEYS.ACTIVE_CHAR, activeCharId);
+      } catch {}
+      renderCharacterList();
+      renderChatDemo();
+    }
+
+    function openMobileDrawer() {
+      document.getElementById('sidebarDrawer')?.classList.remove('-translate-x-full');
+      document.getElementById('mobileDrawerBackdrop')?.classList.remove('hidden');
+    }
+
+    function closeMobileDrawer() {
+      document.getElementById('sidebarDrawer')?.classList.add('-translate-x-full');
+      document.getElementById('mobileDrawerBackdrop')?.classList.add('hidden');
+    }
+
+    function copyTextFallback(text, btnEl) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (btnEl) {
+          const prev = btnEl.textContent;
+          btnEl.textContent = 'คัดลอกแล้ว';
+          setTimeout(() => { btnEl.textContent = prev; }, 1200);
+        }
+      } catch {}
+    }
+
+    function renderCharacterList() {
+      const container = document.getElementById('characterList');
+      const badge = document.getElementById('activeCharBadge');
+      const searchQuery = (document.getElementById('charSearchInput')?.value || '').trim().toLowerCase();
+      const activeChar = getActiveCharacter();
+      if (badge) badge.textContent = `${activeChar.name} · ${activeChar.genre}`;
+      if (!container) return;
+
+      container.innerHTML = '';
+      const filtered = CHARACTERS_16.filter((c) => {
+        if (!searchQuery) return true;
+        return `${c.name} ${c.genre} ${c.tone} ${c.model}`.toLowerCase().includes(searchQuery);
+      });
+
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'px-3 py-3 rounded-2xl bg-white/80 border-2 border-neutral-900 text-xs font-bold text-neutral-700 text-center';
+        empty.textContent = 'ไม่พบแนว RP ที่ค้นหา';
+        container.appendChild(empty);
+        return;
+      }
+
+      filtered.forEach((charItem) => {
+        const isSelected = charItem.id === activeChar.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          selectCharacter(charItem.id);
+          closeMobileDrawer();
+        };
+        btn.className = isSelected
+          ? 'w-full text-left px-3 py-2.5 rounded-2xl bg-neutral-900 border-2 border-neutral-900 text-[#FFFC00] shadow-[3px_3px_0px_rgba(0,0,0,0.2)] cursor-pointer transition'
+          : 'w-full text-left px-3 py-2.5 rounded-2xl bg-white hover:bg-[#FFFDF0] border-2 border-neutral-900 text-neutral-900 shadow-[2px_2px_0px_#111] cursor-pointer transition';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between gap-2 text-xs font-bold';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'truncate';
+        nameSpan.textContent = charItem.name;
+        const modelSpan = document.createElement('span');
+        modelSpan.className = isSelected ? 'text-[10px] text-white/80 shrink-0' : 'text-[10px] text-neutral-600 shrink-0';
+        modelSpan.textContent = isSelected ? 'กำลังคุย' : charItem.model;
+        topRow.appendChild(nameSpan);
+        topRow.appendChild(modelSpan);
+
+        const genreDiv = document.createElement('div');
+        genreDiv.className = isSelected ? 'text-[10px] text-white/90 truncate mt-0.5 font-medium' : 'text-[10px] text-neutral-600 truncate mt-0.5 font-medium';
+        genreDiv.textContent = `${charItem.genre} · ${charItem.tone}`;
+
+        btn.appendChild(topRow);
+        btn.appendChild(genreDiv);
+        container.appendChild(btn);
+      });
+
+      renderQuickRpStrip();
+    }
+
+    function renderQuickRpStrip() {
+      const strip = document.getElementById('quickRpStrip');
+      if (!strip) return;
+      const activeChar = getActiveCharacter();
+      strip.innerHTML = '';
+
+      const presets = [
+        'ทักแบบสนิทกัน',
+        'ขอฉากเปิดเรื่อง',
+        'หยอดขำๆ',
+        'เปลี่ยนบรรยากาศ',
+      ];
+
+      presets.forEach((label) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'px-3 py-1 rounded-full bg-white hover:bg-[#FFFC00] border-2 border-neutral-900 text-[11px] font-bold text-neutral-900 shrink-0 cursor-pointer transition';
+        chip.textContent = `${activeChar.name}: ${label}`;
+        chip.onclick = () => {
+          const input = document.getElementById('chatInput');
+          if (!input) return;
+          input.value = `*เดินเข้าไปใกล้* ${label}ในแนว ${activeChar.genre} หน่อย`;
+          sendChatDemo();
+        };
+        strip.appendChild(chip);
+      });
+    }
+
+    function insertActionAsterisks() {
+      const input = document.getElementById('chatInput');
+      if (!input) return;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      const selected = input.value.slice(start, end) || 'พฤติกรรมตัวละครคุณ';
+      const wrapped = `*${selected}*`;
+      input.value = input.value.slice(0, start) + wrapped + input.value.slice(end);
+      input.focus();
+      input.setSelectionRange(start + 1, start + 1 + selected.length);
+    }
+
+    function sendQuickStarter() {
+      const activeChar = getActiveCharacter();
+      const input = document.getElementById('chatInput');
+      if (!input) return;
+      input.value = `*เดินเข้ามาทักทาย* สวัสดีอามาเนะ (${activeChar.genre}) วันนี้เริ่มฉากกันเลย`;
+      sendChatDemo();
+    }
+
+    function loadAdminMemories() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.ADMIN_MEMORIES);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveAdminMemories() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.ADMIN_MEMORIES, JSON.stringify(adminMemories));
+      } catch {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('adminStatusMsg');
+      if (el) el.textContent = msg;
+    }
+
+    function updateAdminBadge() {
+      const badge = document.getElementById('adminSidebarBadge');
+      const modeEl = document.getElementById('modeIndicator');
+      const sidebarModeEl = document.getElementById('sidebarModeLabel');
+      const hasAdminPrivilege = isAdminUnlocked || (adminAutoArmed && adminAutoCapture);
+      if (modeEl) {
+        modeEl.textContent = hasAdminPrivilege
+          ? `โหมดแอดมิน (ความจำไม่จำกัด + จำอัตโนมัติ ${adminMemories.length} รายการ)`
+          : `โหมดปกติ (บอตจำได้แค่ ${NORMAL_MEMORY_WINDOW} ข้อความล่าสุด — ข้อความเก่าจะลืม)`;
+      }
+      if (sidebarModeEl) {
+        sidebarModeEl.textContent = hasAdminPrivilege
+          ? `โหมดแอดมิน (${adminMemories.length} ความจำ)`
+          : 'โหมดปกติ (ลืมบริบทเก่า)';
+      }
+      if (!badge) return;
+      if (isAdminUnlocked) {
+        badge.textContent = adminAutoCapture ? `AUTO · ${adminMemories.length}` : `${adminMemories.length} รายการ`;
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-300 text-neutral-900';
+      } else if (adminAutoArmed && adminAutoCapture) {
+        badge.textContent = 'AUTO';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-[#FFFC00] text-neutral-900';
+      } else {
+        badge.textContent = 'ล็อก';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/15 text-white';
+      }
+    }
+
+    function openAdminModal() {
+      document.getElementById('adminModalBackdrop')?.classList.remove('hidden');
+      syncAdminModalViews();
+    }
+
+    function closeAdminModal() {
+      document.getElementById('adminModalBackdrop')?.classList.add('hidden');
+    }
+
+    function renderAdminMemoryList() {
+      const list = document.getElementById('adminMemoryList');
+      const stats = document.getElementById('adminMemoryStats');
+      if (stats) stats.textContent = `${adminMemories.length} รายการ`;
+      if (!list) return;
+      list.innerHTML = '';
+
+      if (!adminMemories.length) {
+        const empty = document.createElement('li');
+        empty.className = 'text-slate-500 py-3 text-center';
+        empty.textContent = 'ยังไม่มีความจำที่บันทึกไว้';
+        list.appendChild(empty);
+        return;
+      }
+
+      adminMemories.forEach((item, idx) => {
+        const li = document.createElement('li');
+        li.className = 'flex items-start justify-between gap-3 p-2.5 rounded-xl bg-white border-2 border-neutral-900 shadow-[2px_2px_0px_#111]';
+        const span = document.createElement('span');
+        span.className = 'text-neutral-900 font-medium break-words flex-1';
+        span.textContent = item;
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 border border-neutral-900 text-rose-900 font-bold shrink-0 cursor-pointer';
+        delBtn.textContent = 'ลบ';
+        delBtn.onclick = () => {
+          adminMemories.splice(idx, 1);
+          saveAdminMemories();
+          renderAdminMemoryList();
+          updateAdminBadge();
+        };
+
+        li.appendChild(span);
+        li.appendChild(delBtn);
+        list.appendChild(li);
+      });
+    }
+
+    function syncAdminModalViews() {
+      const lockView = document.getElementById('adminLockView');
+      const vaultView = document.getElementById('adminVaultView');
+      const codeInput = document.getElementById('adminCodeInput');
+      const autoToggle = document.getElementById('adminAutoCaptureToggle');
+      if (isAdminUnlocked) {
+        lockView?.classList.add('hidden');
+        vaultView?.classList.remove('hidden');
+        if (autoToggle) autoToggle.checked = adminAutoCapture;
+        renderAdminMemoryList();
+      } else {
+        lockView?.classList.remove('hidden');
+        vaultView?.classList.add('hidden');
+        if (codeInput) {
+          codeInput.value = '';
+          codeInput.focus();
+        }
+      }
+      updateAdminBadge();
+    }
+
+    async function sha256Hex(value) {
+      const data = new TextEncoder().encode(value);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(hashBuffer))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    async function unlockAdminVault() {
+      const input = document.getElementById('adminCodeInput');
+      const code = (input?.value || '').trim();
+      if (!code) return;
+      const digest = await sha256Hex(code);
+      if (code !== 'Amaneคนสวย' && digest !== ADMIN_DIGEST_HEX) {
+        showToast('ยืนยันสิทธิ์ไม่สำเร็จ');
+        input?.focus();
+        return;
+      }
+      isAdminUnlocked = true;
+      adminAutoArmed = true;
+      sessionStorage.setItem(STORAGE_KEYS.ADMIN_SESSION, '1');
+      localStorage.setItem(ADMIN_AUTO_ARMED_KEY, '1');
+      showToast('');
+      syncAdminModalViews();
+    }
+
+    function lockAdminVault() {
+      isAdminUnlocked = false;
+      sessionStorage.removeItem(STORAGE_KEYS.ADMIN_SESSION);
+      syncAdminModalViews();
+      showToast('ล็อกหน้าต่างแอดมินแล้ว');
+    }
+
+    function toggleAdminAutoCapture(enabled) {
+      adminAutoCapture = !!enabled;
+      localStorage.setItem(STORAGE_KEYS.ADMIN_AUTO, adminAutoCapture ? '1' : '0');
+      updateAdminBadge();
+      showToast(adminAutoCapture ? 'เปิดจำความจำแอดมินอัตโนมัติแล้ว' : 'ปิดการจำอัตโนมัติแล้ว');
+    }
+
+    function addAdminMemory() {
+      const input = document.getElementById('adminManualInput');
+      const text = (input?.value || '').trim();
+      if (!text) return;
+      if (!adminMemories.includes(text)) {
+        adminMemories.unshift(text);
+        saveAdminMemories();
+      }
+      input.value = '';
+      renderAdminMemoryList();
+      updateAdminBadge();
+    }
+
+    function exportAdminMemories() {
+      const blob = new Blob([JSON.stringify(adminMemories, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'admin-memories.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function clearAdminMemories() {
+      adminMemories = [];
+      saveAdminMemories();
+      renderAdminMemoryList();
+      updateAdminBadge();
+    }
+
+    function autoCaptureAdminMemories(userText, replyText, charName = 'AI') {
+      if ((!isAdminUnlocked && !adminAutoArmed) || !adminAutoCapture) return;
+      const combined = `${userText}\n${replyText}`;
+      const patterns = [
+        /(?:ชื่อ(?:เล่น)?(?:ฉัน|ผม|เรา)?(?:คือ)?\s*[^\s,。.!?\n]{1,24})/g,
+        /(?:ห้ามลืม|กฎคือ|จำไว้ว่า|ยึดถือว่า|ตั้งค่าเป็น)\s*[^\n。.!?]{3,80}/g,
+        /(?:ชอบ|สนใจ|ทำงาน|ใช้|กำลังทำ)\s*[^\n。.!?]{3,60}/g,
+      ];
+      const extracted = [];
+      for (const re of patterns) {
+        const matches = combined.match(re) || [];
+        for (const raw of matches) {
+          const clean = raw.trim();
+          if (clean.length >= 4) extracted.push(`[${charName}] ${clean}`);
+        }
+      }
+      const fallback = userText.trim().length >= 8 ? `[${charName}] ${userText.trim().slice(0, 140)}` : '';
+      const candidates = extracted.length ? extracted : (fallback ? [fallback] : []);
+      let added = 0;
+      for (const item of candidates) {
+        if (!adminMemories.includes(item)) {
+          adminMemories.unshift(item);
+          added++;
+        }
+      }
+      if (added > 0) {
+        saveAdminMemories();
+        updateAdminBadge();
+        if (isAdminUnlocked && !document.getElementById('adminVaultView')?.classList.contains('hidden')) {
+          renderAdminMemoryList();
+        }
+      }
+    }
+
+    function buildEffectiveContext(messages) {
+      const hasAdminPrivilege = isAdminUnlocked || (adminAutoArmed && adminAutoCapture);
+      if (hasAdminPrivilege) {
+        return {
+          isAdmin: true,
+          vaultMemories: [...adminMemories],
+          recentMessages: [...messages],
+          forgottenCount: 0,
+        };
+      }
+      // Normal users only keep the latest N messages; older turns are intentionally dropped.
+      const recentMessages = messages.slice(-NORMAL_MEMORY_WINDOW);
+      return {
+        isAdmin: false,
+        vaultMemories: [],
+        recentMessages,
+        forgottenCount: Math.max(0, messages.length - recentMessages.length),
+      };
+    }
+
+    function appendFormattedRpContent(container, text, role) {
+      const raw = String(text || '');
+      const parts = raw.split(/(\*[^*\n]+\*)/g);
+      const actorLabel = role === 'user' ? 'คุณ' : 'อามาเนะ';
+      parts.forEach((part) => {
+        if (!part) return;
+        if (/^\*[^*\n]+\*$/.test(part)) {
+          const em = document.createElement('em');
+          em.className = role === 'user'
+            ? 'italic font-semibold px-1.5 py-0.5 rounded bg-neutral-900 text-[#FFFC00] not-italic/0'
+            : 'italic font-semibold px-1.5 py-0.5 rounded bg-[#FFF7B2] border border-neutral-900 text-neutral-900';
+          em.textContent = `[${actorLabel}: ${part.slice(1, -1)}]`;
+          container.appendChild(em);
+        } else {
+          container.appendChild(document.createTextNode(part));
+        }
+      });
+    }
+
+    function renderChatDemo() {
+      const log = document.getElementById('chatLog');
+      const titleEl = document.getElementById('activeCharTitle');
+      const modelBadge = document.getElementById('activeModelBadge');
+      const activeChar = getActiveCharacter();
+      if (titleEl) titleEl.textContent = `${activeChar.name} · ${activeChar.genre}`;
+      if (modelBadge) modelBadge.textContent = activeChar.model;
+      if (!log) return;
+      log.innerHTML = '';
+      if (!chatMessages.length) {
+        const empty = document.createElement('div');
+        empty.className = 'text-center text-neutral-600 font-medium text-sm py-16';
+        empty.textContent = 'เริ่มพิมพ์ข้อความหรือ *พฤติกรรมตัวละครคุณ* ด้านล่างเพื่อคุยกับอามาเนะ';
+        log.appendChild(empty);
+        return;
+      }
+      const ctx = buildEffectiveContext(chatMessages);
+      if (ctx.forgottenCount > 0) {
+        const note = document.createElement('div');
+        note.className = 'text-[11px] font-bold text-rose-700 italic';
+        note.textContent = `— บอตลืมข้อความเก่าไปแล้ว ${ctx.forgottenCount} ข้อความ —`;
+        log.appendChild(note);
+      }
+      for (const m of chatMessages) {
+        const wrapper = document.createElement('div');
+        wrapper.className = m.role === 'user' ? 'flex flex-col items-end gap-1' : 'flex flex-col items-start gap-1';
+
+        const row = document.createElement('div');
+        row.className = m.role === 'user'
+          ? 'max-w-[88%] sm:max-w-[78%] px-4 py-2.5 rounded-2xl bg-[#FFFC00] border-2 border-neutral-900 text-neutral-900 font-medium text-sm whitespace-pre-wrap break-words shadow-[3px_3px_0px_#111]'
+          : 'max-w-[88%] sm:max-w-[78%] px-4 py-2.5 rounded-2xl bg-white border-2 border-neutral-900 text-neutral-900 font-medium text-sm whitespace-pre-wrap break-words shadow-[3px_3px_0px_#111]';
+        if (m._typingId) {
+          row.textContent = m.text;
+        } else {
+          appendFormattedRpContent(row, m.text, m.role);
+        }
+        wrapper.appendChild(row);
+
+        if (!m._typingId && m.role === 'assistant') {
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#FFF7B2] hover:bg-[#FFFC00] border border-neutral-900 text-neutral-900 cursor-pointer';
+          copyBtn.textContent = 'คัดลอก';
+          copyBtn.onclick = () => copyTextFallback(m.text, copyBtn);
+          wrapper.appendChild(copyBtn);
+        }
+
+        log.appendChild(wrapper);
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function regenerateLastReply() {
+      if (isSendingChat) return;
+      const lastUserIdx = [...chatMessages].map(m => m.role).lastIndexOf('user');
+      if (lastUserIdx === -1) return;
+      const lastUserText = chatMessages[lastUserIdx].text;
+      chatMessages = chatMessages.slice(0, lastUserIdx);
+      syncActiveChatHistory();
+      const input = document.getElementById('chatInput');
+      if (input) input.value = lastUserText;
+      await sendChatDemo();
+    }
+
+    async function sendChatDemo() {
+      if (isSendingChat) return;
+      const input = document.getElementById('chatInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const text = (input?.value || '').trim();
+      if (!text) return;
+      input.value = '';
+      chatMessages.push({ role: 'user', text });
+      syncActiveChatHistory();
+
+      const ctx = buildEffectiveContext(chatMessages);
+      const activeChar = getActiveCharacter();
+      const activeRoute = resolveActiveProviderEntry();
+
+      isSendingChat = true;
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'กำลังตอบ...';
+      }
+      const typingId = `typing_${Date.now()}`;
+      chatMessages.push({ role: 'assistant', text: 'กำลังคิดคำตอบ...', _typingId: typingId });
+      renderChatDemo();
+
+      let reply = '';
+      try {
+        if (activeRoute) {
+          const vaultBlock = ctx.isAdmin && ctx.vaultMemories.length
+            ? `\nความจำหลักของแอดมิน:\n- ${ctx.vaultMemories.join('\n- ')}`
+            : '';
+          const systemText = `คุณคือตัวละคร "${activeChar.name}" แนว "${activeChar.genre}" น้ำเสียง: ${activeChar.tone} ตอบกลับเป็นภาษาไทย\nกติกา RP: ข้อความที่อยู่ใน *...* ของผู้เล่นคือพฤติกรรมของตัวละครผู้เล่น ห้ามเล่นแทนตัวละครผู้เล่น ให้ใช้ *...* เฉพาะพฤติกรรม/ท่าทางของ "${activeChar.name}" เท่านั้น${vaultBlock}`;
+          try {
+            reply = await callProviderChatAPI(activeRoute.provider, activeRoute.entry.key, systemText, ctx.recentMessages, activeChar.model);
+            if (!reply || !reply.trim()) {
+              reply = '[บอตได้รับข้อความแล้วแต่ API ส่งคำตอบว่างกลับมา ลองพิมพ์ถามใหม่อีกครั้งครับ]';
+            }
+            activeRoute.entry.verified = true;
+            activeRoute.entry.verifyMsg = 'ใช้งานได้จริง (ตอบกลับสำเร็จ)';
+            saveApiKeysStore();
+            updateApiKeyBadge();
+            updateConnectionStatusBadge();
+          } catch (err) {
+            const seenTexts = ctx.recentMessages.map(m => m.text).join(' | ');
+            reply = `[เรียก ${API_PROVIDER_META[activeRoute.provider]?.label || activeRoute.provider} ไม่สำเร็จ: ${err?.message || err}]\n(โหมดสำรอง) *${activeChar.name}หันมามอง* รับทราบ: ${seenTexts.slice(-120)}`;
+          }
+        } else {
+          const seenTexts = ctx.recentMessages.map(m => m.text).join(' | ');
+          reply = ctx.isAdmin
+            ? `*${activeChar.name}พยักหน้าเบาๆ* [โหมดจำลอง] จำได้ครบ (คลังแอดมิน ${ctx.vaultMemories.length} รายการ) ล่าสุด: ${seenTexts.slice(-120)}`
+            : `*${activeChar.name}เอียงคอฟัง* [โหมดจำลอง] รับทราบ (จำได้เฉพาะ ${NORMAL_MEMORY_WINDOW} ข้อความล่าสุด: ${seenTexts.slice(-90)})`;
+        }
+      } catch (outerErr) {
+        reply = `[เกิดข้อผิดพลาดภายในหน้าเว็บ: ${outerErr?.message || outerErr}]`;
+      } finally {
+        chatMessages = chatMessages.filter(m => m._typingId !== typingId);
+        chatMessages.push({ role: 'assistant', text: reply || '[ไม่สามารถสร้างคำตอบได้]' });
+        syncActiveChatHistory();
+        autoCaptureAdminMemories(text, reply, activeChar.name);
+        isSendingChat = false;
+        if (sendBtn) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'ส่ง';
+        }
+        renderChatDemo();
+      }
+    }
+
+    function clearChatDemo() {
+      chatMessages = [];
+      delete chatHistories[activeCharId];
+      saveChatHistories();
+      renderChatDemo();
+    }
+
+    const routeSelectEl = document.getElementById('providerRouteSelect');
+    if (routeSelectEl) routeSelectEl.value = preferredProviderRoute;
+
+    renderCharacterList();
+    renderQuickRpStrip();
+    updateApiKeyBadge();
+    updateConnectionStatusBadge();
+    syncAdminModalViews();
+    closeAdminModal();
+    renderChatDemo();
+  </script>
+</body>
+</html>
